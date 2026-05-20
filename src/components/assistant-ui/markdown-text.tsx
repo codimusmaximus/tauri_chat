@@ -14,6 +14,8 @@ import { type FC, memo, useEffect, useMemo, useState } from "react";
 import { CheckIcon, CopyIcon, Download } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
+import { CsvTable } from "@/components/csv-table";
+import { parseCsv } from "@/lib/csv";
 import * as ws from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
@@ -145,6 +147,7 @@ function MissingFigure({ label }: { label: string }) {
 //
 
 const FILE_REF = /^attachment:\/\/file\/(.+)$/;
+const TABLE_REF = /^attachment:\/\/table\/(.+)$/;
 
 function parseFileRef(src: string): string | undefined {
   const m = src.match(FILE_REF);
@@ -156,6 +159,29 @@ function parseFileRef(src: string): string | undefined {
   } catch {
     return m[1];
   }
+}
+
+type TableRef = { path: string; maxRows: number };
+
+function parseTableRef(src: string): TableRef | undefined {
+  const m = src.match(TABLE_REF);
+  if (!m) return undefined;
+  const [rawPath, rawQuery] = m[1]!.split("#")[0]!.split("?");
+  let path: string;
+  try {
+    path = decodeURIComponent(rawPath ?? "");
+  } catch {
+    path = rawPath ?? "";
+  }
+  // Allow `attachment://table/sales.csv?max_rows=50` so the model can cap
+  // rendering without us inventing a new URL scheme per option.
+  let maxRows = 200;
+  if (rawQuery) {
+    const params = new URLSearchParams(rawQuery);
+    const v = Number(params.get("max_rows"));
+    if (Number.isFinite(v) && v > 0) maxRows = v;
+  }
+  return { path, maxRows };
 }
 
 function useWorkspaceFileUrl(path: string | undefined): string | undefined {
@@ -243,6 +269,38 @@ function WorkspaceFileLink({
       <span>{children}</span>
       <span className="text-xs text-muted-foreground">({name})</span>
     </button>
+  );
+}
+
+function WorkspaceTable({ src }: { src: string }) {
+  // Re-render when the workspace mutates so a CSV created later in the
+  // conversation becomes visible without scrolling away and back.
+  const [tick, setTick] = useState(0);
+  useEffect(() => ws.subscribe(() => setTick((t) => t + 1)), []);
+  void tick;
+
+  const ref = parseTableRef(src);
+  const parsed = useMemo(() => {
+    if (!ref) return undefined;
+    if (!ws.exists(ref.path)) return undefined;
+    try {
+      const text = ws.readFile(ref.path);
+      return parseCsv(text, ref.maxRows);
+    } catch {
+      return undefined;
+    }
+  }, [ref?.path, ref?.maxRows, tick]);
+
+  if (!ref) return <MissingFile label={src} />;
+  if (!parsed) return <MissingFile label={ref.path} />;
+  return (
+    <div className="my-3 overflow-hidden rounded-md border border-border">
+      <CsvTable
+        header={parsed.header}
+        rows={parsed.rows}
+        truncated={parsed.truncated}
+      />
+    </div>
   );
 }
 
@@ -495,6 +553,9 @@ const defaultComponents = memoizeMarkdownComponents({
   img: function Img({ src, alt, className, ...props }) {
     if (typeof src === "string" && FIGURE_REF.test(src)) {
       return <FigureRef src={src} alt={alt ?? ""} />;
+    }
+    if (typeof src === "string" && TABLE_REF.test(src)) {
+      return <WorkspaceTable src={src} />;
     }
     if (typeof src === "string" && FILE_REF.test(src)) {
       return <WorkspaceFileImage src={src} alt={alt ?? ""} />;

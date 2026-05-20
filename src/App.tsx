@@ -15,6 +15,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { RunPythonTool, RunPythonToolUI } from "@/tools/runPython";
+import { ShowTableTool, ShowTableToolUI } from "@/tools/showTable";
+import { ShowChatTool, ShowChatToolUI } from "@/tools/showChat";
+import { ShowHtmlTool, ShowHtmlToolUI } from "@/tools/showHtml";
 import { FILE_TOOLS } from "@/tools/files";
 import "./App.css";
 
@@ -48,6 +51,12 @@ export default function App() {
     <AssistantRuntimeProvider runtime={runtime}>
       <RunPythonTool />
       <RunPythonToolUI />
+      <ShowTableTool />
+      <ShowTableToolUI />
+      <ShowChatTool />
+      <ShowChatToolUI />
+      <ShowHtmlTool />
+      <ShowHtmlToolUI />
       {FILE_TOOLS.map((Tool, i) => (
         <Tool key={i} />
       ))}

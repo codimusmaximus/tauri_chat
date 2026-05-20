@@ -60,7 +60,13 @@ const WORKSPACE_INSTRUCTIONS =
   "To surface workspace files to the user in your reply, embed them in markdown:\n" +
   "  • `[Download sales.csv](attachment://file/sales.csv)` — renders as a download button\n" +
   "  • `![chart](attachment://file/plot.png)` — renders the image inline\n" +
-  "Use forward-slash paths matching what `list_files` returns. Prefer descriptive link text.";
+  "  • `![sales](attachment://table/sales.csv)` — renders the CSV inline as a styled table. Add `?max_rows=N` to cap how many rows are shown, e.g. `attachment://table/sales.csv?max_rows=50`. This is the cheapest way to surface tabular data — prefer it over a `show_table` tool call when you already know the file exists.\n" +
+  "Use forward-slash paths matching what `list_files` returns. Prefer descriptive link text.\n\n" +
+  "Display tools (render data inline in the chat — they don't change files, they just *show* things to the user):\n" +
+  "  • `show_table({ path, max_rows? })` — render a CSV from the workspace as an HTML table. Use when the user wants to *see* tabular data.\n" +
+  "  • `show_chat({ path, role_col, content_col, name_col?, max_rows? })` — render a CSV of conversation rows as chat bubbles. The first distinct value in `role_col` is placed on the left, everything else on the right. Use for chatlogs / message exports.\n" +
+  "  • `show_html({ html, data_paths?, height? })` — render arbitrary HTML (with optional <script>) in a sandboxed iframe. The iframe has no network and no host access; bundle any libraries inline. Workspace files named in `data_paths` are exposed as `window.data[path]` (string of UTF-8 contents). Use this for custom visualizations beyond what show_table / show_chat can express.\n" +
+  "Don't reach for show_html when show_table or show_chat already fits — they're cheaper and styled to match the app.";
 
 type StreamEvent =
   | { kind: "textDelta"; text: string }

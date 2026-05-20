@@ -209,6 +209,31 @@ describe("splitAssistantParts", () => {
   it("emits nothing when given an empty parts array", () => {
     expect(splitAssistantParts([])).toEqual([]);
   });
+
+  it("drops reasoning parts from stored history", () => {
+    // Reasoning parts loaded from prior sessions have no signature attached
+    // (assistant-ui's ReasoningMessagePart shape doesn't carry one). Sending
+    // a thinking block back without a signature returns
+    // "Invalid `signature` in `thinking` block" — verified live against the API.
+    const out = splitAssistantParts([
+      { type: "reasoning", text: "Let me think..." },
+      { type: "text", text: "The answer is 42." },
+    ]);
+
+    expect(out).toEqual([
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "The answer is 42." }],
+      },
+    ]);
+  });
+
+  it("drops reasoning even when it's the only part", () => {
+    // Defensive: an assistant message that contains only reasoning should
+    // emit nothing rather than an empty assistant turn (Anthropic rejects
+    // empty assistant content).
+    expect(splitAssistantParts([{ type: "reasoning", text: "hmm" }])).toEqual([]);
+  });
 });
 
 describe("toRustMessages", () => {

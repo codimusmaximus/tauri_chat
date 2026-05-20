@@ -38,6 +38,15 @@ pub enum ContentBlock {
         #[serde(skip_serializing_if = "Option::is_none")]
         is_error: Option<bool>,
     },
+    // Extended thinking: text plus an opaque cryptographic signature.
+    // Anthropic requires the signature verbatim when this block is echoed
+    // back in conversation history; sending an empty/missing signature returns
+    // 400 invalid_request_error.
+    #[serde(rename = "thinking")]
+    Thinking { thinking: String, signature: String },
+    // Redacted thinking has no text — just an opaque blob we must round-trip.
+    #[serde(rename = "redacted_thinking")]
+    RedactedThinking { data: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -70,6 +79,26 @@ pub enum StreamEvent {
     ToolUseStop {
         id: String,
     },
+    // Thinking events. `index` is the Anthropic content_block index — JS uses
+    // it to associate deltas with the right reasoning part.
+    ThinkingStart {
+        index: i64,
+    },
+    ThinkingDelta {
+        index: i64,
+        text: String,
+    },
+    ThinkingSignature {
+        index: i64,
+        signature: String,
+    },
+    ThinkingStop {
+        index: i64,
+    },
+    RedactedThinking {
+        index: i64,
+        data: String,
+    },
     Done {
         #[serde(skip_serializing_if = "Option::is_none")]
         stop_reason: Option<String>,
@@ -77,6 +106,12 @@ pub enum StreamEvent {
     Error {
         message: String,
     },
+}
+
+#[derive(Debug, Serialize, Clone, Copy)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ThinkingConfig {
+    Enabled { budget_tokens: u32 },
 }
 
 #[derive(Serialize)]
@@ -95,11 +130,14 @@ struct AnthropicRequest<'a> {
     messages: Vec<AnthropicMessage<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tools: Vec<ToolDef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<ThinkingConfig>,
 }
 
 enum BlockKind {
     Text,
     ToolUse { id: String },
+    Thinking,
 }
 
 #[tauri::command]
@@ -109,6 +147,7 @@ pub async fn chat_stream(
     system: Option<String>,
     messages: Vec<ChatMessage>,
     tools: Option<Vec<ToolDef>>,
+    thinking_budget: Option<u32>,
     on_event: Channel<StreamEvent>,
 ) -> Result<(), ChatError> {
     if api_key.trim().is_empty() {
@@ -124,13 +163,25 @@ pub async fn chat_stream(
         })
         .collect();
 
+    // Anthropic requires max_tokens > thinking.budget_tokens. We layer 4096
+    // tokens of response headroom on top of the thinking budget so the model
+    // can actually answer after thinking.
+    let (max_tokens, thinking) = match thinking_budget.filter(|b| *b > 0) {
+        Some(budget) => (
+            budget.saturating_add(4096),
+            Some(ThinkingConfig::Enabled { budget_tokens: budget }),
+        ),
+        None => (4096, None),
+    };
+
     let req = AnthropicRequest {
         model: &model,
-        max_tokens: 4096,
+        max_tokens,
         stream: true,
         system: system.as_deref(),
         messages: anthropic_messages,
         tools: tools.unwrap_or_default(),
+        thinking,
     };
 
     let client = reqwest::Client::new();
@@ -217,6 +268,20 @@ fn handle_frame(
                         );
                         let _ = on_event.send(StreamEvent::ToolUseStart { id, name });
                     }
+                    "thinking" => {
+                        blocks.insert(index, BlockKind::Thinking);
+                        let _ = on_event.send(StreamEvent::ThinkingStart { index });
+                    }
+                    "redacted_thinking" => {
+                        // No streaming for redacted thinking — the opaque `data`
+                        // arrives once on start and must be round-tripped verbatim.
+                        let data = value
+                            .pointer("/content_block/data")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let _ = on_event.send(StreamEvent::RedactedThinking { index, data });
+                    }
                     _ => {}
                 }
             }
@@ -249,13 +314,40 @@ fn handle_frame(
                             }
                         }
                     }
+                    "thinking_delta" => {
+                        if let Some(text) =
+                            value.pointer("/delta/thinking").and_then(|v| v.as_str())
+                        {
+                            let _ = on_event.send(StreamEvent::ThinkingDelta {
+                                index,
+                                text: text.to_string(),
+                            });
+                        }
+                    }
+                    "signature_delta" => {
+                        if let Some(sig) = value
+                            .pointer("/delta/signature")
+                            .and_then(|v| v.as_str())
+                        {
+                            let _ = on_event.send(StreamEvent::ThinkingSignature {
+                                index,
+                                signature: sig.to_string(),
+                            });
+                        }
+                    }
                     _ => {}
                 }
             }
             "content_block_stop" => {
                 let index = value.get("index").and_then(|v| v.as_i64()).unwrap_or(-1);
-                if let Some(BlockKind::ToolUse { id }) = blocks.get(&index) {
-                    let _ = on_event.send(StreamEvent::ToolUseStop { id: id.clone() });
+                match blocks.get(&index) {
+                    Some(BlockKind::ToolUse { id }) => {
+                        let _ = on_event.send(StreamEvent::ToolUseStop { id: id.clone() });
+                    }
+                    Some(BlockKind::Thinking) => {
+                        let _ = on_event.send(StreamEvent::ThinkingStop { index });
+                    }
+                    _ => {}
                 }
             }
             "message_delta" => {
@@ -391,6 +483,16 @@ mod tests {
                             push(StreamEvent::ToolUseStart { id, name });
                         } else if block_type == "text" {
                             blocks.insert(index, BlockKind::Text);
+                        } else if block_type == "thinking" {
+                            blocks.insert(index, BlockKind::Thinking);
+                            push(StreamEvent::ThinkingStart { index });
+                        } else if block_type == "redacted_thinking" {
+                            let data = value
+                                .pointer("/content_block/data")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            push(StreamEvent::RedactedThinking { index, data });
                         }
                     }
                     "content_block_delta" => {
@@ -418,13 +520,40 @@ mod tests {
                                     }
                                 }
                             }
+                            "thinking_delta" => {
+                                if let Some(text) =
+                                    value.pointer("/delta/thinking").and_then(|v| v.as_str())
+                                {
+                                    push(StreamEvent::ThinkingDelta {
+                                        index,
+                                        text: text.into(),
+                                    });
+                                }
+                            }
+                            "signature_delta" => {
+                                if let Some(sig) = value
+                                    .pointer("/delta/signature")
+                                    .and_then(|v| v.as_str())
+                                {
+                                    push(StreamEvent::ThinkingSignature {
+                                        index,
+                                        signature: sig.into(),
+                                    });
+                                }
+                            }
                             _ => {}
                         }
                     }
                     "content_block_stop" => {
                         let index = value.get("index").and_then(|v| v.as_i64()).unwrap_or(-1);
-                        if let Some(BlockKind::ToolUse { id }) = blocks.get(&index) {
-                            push(StreamEvent::ToolUseStop { id: id.clone() });
+                        match blocks.get(&index) {
+                            Some(BlockKind::ToolUse { id }) => {
+                                push(StreamEvent::ToolUseStop { id: id.clone() });
+                            }
+                            Some(BlockKind::Thinking) => {
+                                push(StreamEvent::ThinkingStop { index });
+                            }
+                            _ => {}
                         }
                     }
                     "message_delta" => {
@@ -525,5 +654,154 @@ data: {"type": "ping"}"#,
         // Only Done should be present (no real content)
         assert_eq!(events.len(), 1);
         assert!(matches!(events[0], StreamEvent::Done { .. }));
+    }
+
+    // Thinking ------------------------------------------------------------
+
+    #[test]
+    fn thinking_config_serialises_with_snake_case_type() {
+        let v = serde_json::to_value(ThinkingConfig::Enabled { budget_tokens: 4096 }).unwrap();
+        assert_eq!(v["type"], "enabled");
+        assert_eq!(v["budget_tokens"], 4096);
+    }
+
+    #[test]
+    fn thinking_content_block_round_trips() {
+        // Anthropic rejects empty signatures (verified live), so the field is
+        // required on the wire — serialize must always emit both fields.
+        let block = ContentBlock::Thinking {
+            thinking: "let me think".into(),
+            signature: "sig123".into(),
+        };
+        let v = serde_json::to_value(&block).unwrap();
+        assert_eq!(v["type"], "thinking");
+        assert_eq!(v["thinking"], "let me think");
+        assert_eq!(v["signature"], "sig123");
+    }
+
+    #[test]
+    fn redacted_thinking_content_block_round_trips() {
+        let block = ContentBlock::RedactedThinking { data: "blob".into() };
+        let v = serde_json::to_value(&block).unwrap();
+        assert_eq!(v["type"], "redacted_thinking");
+        assert_eq!(v["data"], "blob");
+    }
+
+    #[test]
+    fn thinking_stream_events_use_camel_case_kind_and_fields() {
+        let v = serialize(&StreamEvent::ThinkingDelta {
+            index: 0,
+            text: "x".into(),
+        });
+        assert_eq!(v["kind"], "thinkingDelta");
+        assert_eq!(v["index"], 0);
+
+        let v = serialize(&StreamEvent::ThinkingSignature {
+            index: 0,
+            signature: "s".into(),
+        });
+        assert_eq!(v["kind"], "thinkingSignature");
+        assert_eq!(v["signature"], "s");
+
+        let v = serialize(&StreamEvent::RedactedThinking {
+            index: 1,
+            data: "d".into(),
+        });
+        assert_eq!(v["kind"], "redactedThinking");
+        assert_eq!(v["data"], "d");
+    }
+
+    #[test]
+    fn parses_thinking_block_from_live_sse_fixture() {
+        // Real SSE captured from claude-sonnet-4-6 with thinking enabled.
+        let sse = include_str!("../tests/fixtures/thinking_text.sse");
+        // Split on blank lines the way the live parser does.
+        let frames: Vec<&str> = sse.split("\n\n").collect();
+        let events = run_frames(&frames);
+
+        let starts: Vec<i64> = events
+            .iter()
+            .filter_map(|e| match e {
+                StreamEvent::ThinkingStart { index } => Some(*index),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(starts, vec![0]);
+
+        let thinking_text: String = events
+            .iter()
+            .filter_map(|e| match e {
+                StreamEvent::ThinkingDelta { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(thinking_text.starts_with("12"), "got: {thinking_text:?}");
+
+        let sigs: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                StreamEvent::ThinkingSignature { signature, .. } => Some(signature.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sigs.len(), 1, "exactly one signature_delta per thinking block");
+        assert!(!sigs[0].is_empty());
+
+        let stops: Vec<i64> = events
+            .iter()
+            .filter_map(|e| match e {
+                StreamEvent::ThinkingStop { index } => Some(*index),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(stops, vec![0]);
+
+        // Then the model produced regular text.
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::TextDelta { .. })));
+    }
+
+    #[test]
+    fn parses_thinking_then_text_then_tool_use_from_live_sse() {
+        // Same model, different prompt: a weather query that forces a tool call.
+        // Verifies that thinking + text + tool_use blocks at indices 0/1/2 all
+        // get parsed in order.
+        let sse = include_str!("../tests/fixtures/thinking_tool.sse");
+        let frames: Vec<&str> = sse.split("\n\n").collect();
+        let events = run_frames(&frames);
+
+        // Order matters: thinking start (index 0) should come before tool_use start.
+        let mut saw_thinking_start = false;
+        let mut saw_tool_use_start = false;
+        let mut thinking_before_tool = false;
+        for ev in &events {
+            match ev {
+                StreamEvent::ThinkingStart { .. } => {
+                    saw_thinking_start = true;
+                    if !saw_tool_use_start {
+                        thinking_before_tool = true;
+                    }
+                }
+                StreamEvent::ToolUseStart { .. } => {
+                    saw_tool_use_start = true;
+                }
+                _ => {}
+            }
+        }
+        assert!(saw_thinking_start, "expected ThinkingStart in event stream");
+        assert!(saw_tool_use_start, "expected ToolUseStart in event stream");
+        assert!(
+            thinking_before_tool,
+            "ThinkingStart must precede ToolUseStart in a thinking+tool turn"
+        );
+
+        // Stop reason should be tool_use.
+        match events.last().unwrap() {
+            StreamEvent::Done { stop_reason } => {
+                assert_eq!(stop_reason.as_deref(), Some("tool_use"))
+            }
+            other => panic!("expected Done, got {other:?}"),
+        }
     }
 }

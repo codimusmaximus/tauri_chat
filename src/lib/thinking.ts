@@ -1,0 +1,60 @@
+// Per-thread thinking-budget override.
+//
+// The global default lives in Settings (`Settings.thinkingBudget`). Each thread
+// can override it via the composer toggle, which calls `setThreadThinkingBudget`.
+// `getThreadThinkingBudget` returns the effective budget for the current thread:
+// per-thread override if set, otherwise the global default.
+//
+// Stored in-memory only (resets on reload). Per-thread persistence would
+// require plumbing into the thread-list-adapter store; not worth it for v1.
+
+import { useSyncExternalStore } from "react";
+
+type Budget = number | null;
+
+const overrides = new Map<string, Budget>();
+let currentThreadId: string | null = null;
+const subscribers = new Set<() => void>();
+
+function notify() {
+  for (const cb of subscribers) cb();
+}
+
+export function setCurrentThreadId(id: string | null): void {
+  if (id === currentThreadId) return;
+  currentThreadId = id;
+  notify();
+}
+
+export function getThreadOverride(): Budget | undefined {
+  if (!currentThreadId) return undefined;
+  return overrides.get(currentThreadId);
+}
+
+export function setThreadOverride(value: Budget | undefined): void {
+  if (!currentThreadId) return;
+  if (value === undefined) overrides.delete(currentThreadId);
+  else overrides.set(currentThreadId, value);
+  notify();
+}
+
+/**
+ * Resolve the effective thinking budget for the current thread:
+ * per-thread override if set, otherwise the global default.
+ */
+export function getThreadThinkingBudget(globalDefault: Budget): Budget {
+  const override = getThreadOverride();
+  return override === undefined ? globalDefault : override;
+}
+
+export function useThreadOverride(): Budget | undefined {
+  return useSyncExternalStore(
+    (cb) => {
+      subscribers.add(cb);
+      return () => {
+        subscribers.delete(cb);
+      };
+    },
+    getThreadOverride,
+  );
+}

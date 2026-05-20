@@ -13,7 +13,12 @@ export type ContentBlock =
       tool_use_id: string;
       content: string;
       is_error?: boolean;
-    };
+    }
+  // Extended thinking blocks. Anthropic rejects a thinking block with empty
+  // signature, so we only construct these in chatAdapter when we have a
+  // signature from the same live stream. They never appear in stored history.
+  | { type: "thinking"; thinking: string; signature: string }
+  | { type: "redacted_thinking"; data: string };
 
 export type RustMessage = { role: "user" | "assistant"; content: ContentBlock[] };
 
@@ -95,6 +100,12 @@ export function splitAssistantParts(
     if (part.type === "text") {
       if (pendingToolResults.length) flush();
       if (part.text) currentAssistant.push({ type: "text", text: part.text });
+    } else if (part.type === "reasoning") {
+      // Stored reasoning parts have no signature — Anthropic would reject
+      // them with "Invalid `signature` in `thinking` block". Drop them.
+      // (Live in-loop reasoning blocks are round-tripped separately by the
+      // chat adapter, which holds signatures in memory.)
+      continue;
     } else if (part.type === "tool-call") {
       currentAssistant.push({
         type: "tool_use",

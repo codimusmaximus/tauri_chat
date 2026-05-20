@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import {
   DEFAULT_MODEL,
   MODELS,
+  THINKING_BUDGETS,
   loadSettings,
   saveSettings,
   type Settings,
@@ -22,7 +23,12 @@ type Props = {
   onClose: () => void;
 };
 
-const EMPTY: Settings = { apiKey: "", model: DEFAULT_MODEL, systemPrompt: "" };
+const EMPTY: Settings = {
+  apiKey: "",
+  model: DEFAULT_MODEL,
+  systemPrompt: "",
+  thinkingBudget: null,
+};
 
 export function SettingsDialog({ open, onClose }: Props) {
   const [settings, setSettings] = useState<Settings>(EMPTY);
@@ -90,6 +96,29 @@ export function SettingsDialog({ open, onClose }: Props) {
                 </option>
               ))}
             </select>
+          </Field>
+
+          <Field label="Extended thinking (default for new threads)">
+            <select
+              value={settings.thinkingBudget === null ? "off" : String(settings.thinkingBudget)}
+              onChange={(e) =>
+                update(
+                  "thinkingBudget",
+                  e.target.value === "off" ? null : Number(e.target.value),
+                )
+              }
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {THINKING_BUDGETS.map((b) => (
+                <option key={b.label} value={b.value === null ? "off" : String(b.value)}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-muted-foreground">
+              When on, the model reasons before answering. Each thread has its own toggle in the
+              composer that overrides this default.
+            </span>
           </Field>
 
           <Field label="System prompt (optional)">

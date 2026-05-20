@@ -3,11 +3,13 @@ import type {
   ChatModelAdapter,
   ChatModelRunOptions,
   ChatModelRunResult,
+  ReasoningMessagePart,
   ThreadAssistantMessagePart,
   ToolCallMessagePart,
   Tool,
 } from "@assistant-ui/react";
 
+import { getThreadThinkingBudget } from "./thinking";
 import { loadSettings } from "./settings";
 import {
   extractSystem,
@@ -48,6 +50,11 @@ type StreamEvent =
   | { kind: "toolUseStart"; id: string; name: string }
   | { kind: "toolUseInputDelta"; id: string; partialJson: string }
   | { kind: "toolUseStop"; id: string }
+  | { kind: "thinkingStart"; index: number }
+  | { kind: "thinkingDelta"; index: number; text: string }
+  | { kind: "thinkingSignature"; index: number; signature: string }
+  | { kind: "thinkingStop"; index: number }
+  | { kind: "redactedThinking"; index: number; data: string }
   | { kind: "done"; stopReason?: string }
   | { kind: "error"; message: string };
 
@@ -76,10 +83,29 @@ function toolsForAnthropic(
   return out.length ? out : undefined;
 }
 
+// One entry per content block the model emitted, in the order it streamed
+// them. Used to round-trip the assistant turn into the next request body,
+// where thinking → text → tool_use must stay in the exact original order
+// (otherwise Anthropic rejects the request when extended thinking is on).
+type BlockRecord =
+  | { kind: "text"; text: string }
+  | { kind: "toolUse"; toolCallId: string }
+  | { kind: "thinking"; text: string; signature: string }
+  | { kind: "redactedThinking"; data: string };
+
 type TurnState = {
   textPart: { type: "text"; text: string } | null;
   toolParts: Map<string, ToolCallMessagePart>;
   toolOrder: string[];
+  // Thinking blocks keyed by Anthropic content_block index. We can't key by
+  // toolCallId because thinking blocks don't have one.
+  thinkingParts: Map<number, ReasoningMessagePart>;
+  thinkingSignatures: Map<number, string>;
+  redactedThinking: Map<number, string>;
+  // Source-of-truth order for round-tripping the assistant turn back to the
+  // model. Each tool_use / thinking / redacted_thinking gets one entry; text
+  // is appended at most once at its first appearance.
+  blocks: BlockRecord[];
   stopReason?: string;
 };
 
@@ -89,6 +115,7 @@ type TurnIO = {
   system: string | undefined;
   conversation: RustMessage[];
   tools: ToolDef[] | undefined;
+  thinkingBudget: number | null;
   abortSignal: AbortSignal;
 };
 
@@ -134,6 +161,7 @@ async function* streamOneTurn(
     system: io.system,
     messages: io.conversation,
     tools: io.tools,
+    thinkingBudget: io.thinkingBudget ?? undefined,
     onEvent: channel,
   }).catch((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
@@ -150,6 +178,10 @@ async function* streamOneTurn(
     textPart: null,
     toolParts: new Map(),
     toolOrder: [],
+    thinkingParts: new Map(),
+    thinkingSignatures: new Map(),
+    redactedThinking: new Map(),
+    blocks: [],
   };
 
   // Yielding helper: emit current accumulated snapshot
@@ -161,8 +193,13 @@ async function* streamOneTurn(
       if (!state.textPart) {
         state.textPart = { type: "text", text: "" };
         accumulated.push(state.textPart);
+        state.blocks.push({ kind: "text", text: "" });
       }
       state.textPart.text += event.text;
+      // Keep the BlockRecord in sync so the next-turn serialization sees
+      // the final text.
+      const last = state.blocks[state.blocks.length - 1];
+      if (last && last.kind === "text") last.text = state.textPart.text;
       yield emit();
     } else if (event.kind === "toolUseStart") {
       const part: ToolCallMessagePart = {
@@ -174,6 +211,7 @@ async function* streamOneTurn(
       };
       state.toolParts.set(event.id, part);
       state.toolOrder.push(event.id);
+      state.blocks.push({ kind: "toolUse", toolCallId: event.id });
       accumulated.push(part);
       yield emit();
     } else if (event.kind === "toolUseInputDelta") {
@@ -198,6 +236,51 @@ async function* streamOneTurn(
         if (idx >= 0) accumulated[idx] = updated;
         yield emit();
       }
+    } else if (event.kind === "thinkingStart") {
+      const part: ReasoningMessagePart = { type: "reasoning", text: "" };
+      state.thinkingParts.set(event.index, part);
+      state.blocks.push({ kind: "thinking", text: "", signature: "" });
+      accumulated.push(part);
+      yield emit();
+    } else if (event.kind === "thinkingDelta") {
+      const existing = state.thinkingParts.get(event.index);
+      if (existing) {
+        const idx = accumulated.indexOf(existing);
+        const updated: ReasoningMessagePart = {
+          type: "reasoning",
+          text: existing.text + event.text,
+        };
+        state.thinkingParts.set(event.index, updated);
+        if (idx >= 0) accumulated[idx] = updated;
+        // Update the matching BlockRecord's text in-place. We can't rely on
+        // ordering across multiple thinking blocks within one turn, so scan
+        // by index — but in practice thinking blocks are at known positions
+        // in `blocks`, and we updated the most recent one.
+        for (let i = state.blocks.length - 1; i >= 0; i--) {
+          const b = state.blocks[i]!;
+          if (b.kind === "thinking" && b.text === existing.text) {
+            b.text = updated.text;
+            break;
+          }
+        }
+        yield emit();
+      }
+    } else if (event.kind === "thinkingSignature") {
+      state.thinkingSignatures.set(event.index, event.signature);
+      // Walk back to the most recent thinking block record that's still
+      // unsigned and attach the signature.
+      for (let i = state.blocks.length - 1; i >= 0; i--) {
+        const b = state.blocks[i]!;
+        if (b.kind === "thinking" && b.signature === "") {
+          b.signature = event.signature;
+          break;
+        }
+      }
+    } else if (event.kind === "thinkingStop") {
+      // No UI effect; signature_delta already arrived just before.
+    } else if (event.kind === "redactedThinking") {
+      state.redactedThinking.set(event.index, event.data);
+      state.blocks.push({ kind: "redactedThinking", data: event.data });
     } else if (event.kind === "error") {
       throw new Error(event.message);
     } else if (event.kind === "done") {
@@ -221,6 +304,8 @@ export const tauriChatAdapter: ChatModelAdapter = {
     if (!settings.apiKey) {
       throw new Error("Set your Anthropic API key in Settings first.");
     }
+    // Per-thread override > global setting. Returning null disables thinking.
+    const thinkingBudget = getThreadThinkingBudget(settings.thinkingBudget);
 
     const conversation = toRustMessages(messages);
     const tools = toolsForAnthropic(context.tools);
@@ -262,6 +347,7 @@ export const tauriChatAdapter: ChatModelAdapter = {
           system,
           conversation,
           tools,
+          thinkingBudget,
           abortSignal,
         },
         accumulated,
@@ -286,20 +372,46 @@ export const tauriChatAdapter: ChatModelAdapter = {
       }
 
       // Execute each tool call and patch its result back into accumulated.
+      // Preserve block order — Anthropic rejects requests where thinking
+      // blocks aren't in their original position relative to text/tool_use
+      // within the same assistant turn when extended thinking is enabled.
       const turnAssistantBlocks: ContentBlock[] = [];
       const turnToolResults: ContentBlock[] = [];
-      if (state.textPart && state.textPart.text) {
-        turnAssistantBlocks.push({ type: "text", text: state.textPart.text });
+      for (const block of state.blocks) {
+        if (block.kind === "thinking") {
+          // Without a signature, drop the block: an empty signature gets a
+          // 400 from Anthropic ("Invalid `signature` in `thinking` block").
+          // This can happen if signature_delta was missed for some reason.
+          if (block.signature) {
+            turnAssistantBlocks.push({
+              type: "thinking",
+              thinking: block.text,
+              signature: block.signature,
+            });
+          }
+        } else if (block.kind === "redactedThinking") {
+          turnAssistantBlocks.push({
+            type: "redacted_thinking",
+            data: block.data,
+          });
+        } else if (block.kind === "text") {
+          if (block.text) {
+            turnAssistantBlocks.push({ type: "text", text: block.text });
+          }
+        } else if (block.kind === "toolUse") {
+          const part = state.toolParts.get(block.toolCallId);
+          if (!part) continue;
+          turnAssistantBlocks.push({
+            type: "tool_use",
+            id: part.toolCallId,
+            name: part.toolName,
+            input: part.args ?? {},
+          });
+        }
       }
       for (const toolCallId of state.toolOrder) {
         const part = state.toolParts.get(toolCallId);
         if (!part) continue;
-        turnAssistantBlocks.push({
-          type: "tool_use",
-          id: part.toolCallId,
-          name: part.toolName,
-          input: part.args ?? {},
-        });
 
         const tool = context.tools?.[part.toolName];
         let result: unknown = undefined;

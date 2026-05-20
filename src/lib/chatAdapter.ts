@@ -64,7 +64,7 @@ const WORKSPACE_INSTRUCTIONS =
   "Use forward-slash paths matching what `list_files` returns. Prefer descriptive link text.\n\n" +
   "Display tools (render data inline in the chat — they don't change files, they just *show* things to the user):\n" +
   "  • `show_table({ path, max_rows? })` — render a CSV from the workspace as an HTML table. Use when the user wants to *see* tabular data.\n" +
-  "  • `show_chat({ path, role_col, content_col, name_col?, max_rows? })` — render a CSV of conversation rows as chat bubbles. The first distinct value in `role_col` is placed on the left, everything else on the right. Use for chatlogs / message exports.\n" +
+  "  • `show_chat({ path, role_col, content_col, name_col?, pov?, max_rows? })` — render a CSV of conversation rows as chat bubbles. With two participants, the first distinct role goes on the left and the other on the right. With three or more participants, each one gets a distinct bubble color and the user gets a 'viewing as' selector; pass `pov` to pre-select whose perspective (matching a value of `name_col`, or `role_col` if no name column) gets shown on the right. Use for chatlogs, group chats, support tickets, message exports.\n" +
   "  • `show_html({ html, data_paths?, height? })` — render arbitrary HTML (with optional <script>) in a sandboxed iframe. The iframe has no network and no host access; bundle any libraries inline. Workspace files named in `data_paths` are exposed as `window.data[path]` (string of UTF-8 contents). Use this for custom visualizations beyond what show_table / show_chat can express.\n" +
   "Don't reach for show_html when show_table or show_chat already fits — they're cheaper and styled to match the app.";
 

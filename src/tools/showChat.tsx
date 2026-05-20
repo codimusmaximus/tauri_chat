@@ -3,7 +3,7 @@ import {
   makeAssistantTool,
   makeAssistantToolUI,
 } from "@assistant-ui/react";
-import { MessagesSquare, Search } from "lucide-react";
+import { Eye, MessagesSquare, Search } from "lucide-react";
 
 import { parseCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ type Args = {
   role_col: string;
   content_col: string;
   name_col?: string;
+  pov?: string;
   max_rows?: number;
 };
 type ChatMsg = {
@@ -25,6 +26,7 @@ type Result = {
   path: string;
   messages: ChatMsg[];
   truncated: boolean;
+  pov?: string;
 };
 
 const PARAMETERS = {
@@ -37,7 +39,7 @@ const PARAMETERS = {
     role_col: {
       type: "string",
       description:
-        "Header name of the column that identifies the speaker / side, e.g. 'role' with values like 'user' / 'assistant'. The first distinct value seen renders on the left; everything else renders on the right.",
+        "Header name of the column that identifies the speaker, e.g. 'role' or 'sender'. With exactly two distinct values this drives the left/right split. With more than two, every participant gets their own bubble color and the viewer can pick whose perspective to read from.",
     },
     content_col: {
       type: "string",
@@ -46,7 +48,12 @@ const PARAMETERS = {
     name_col: {
       type: "string",
       description:
-        "Optional header name of a column to show as the bubble's display name (e.g. a sender's username).",
+        "Optional header for a display-name column (e.g. usernames). When present, participant identity is keyed by name rather than role, so multiple people sharing a role each get their own color.",
+    },
+    pov: {
+      type: "string",
+      description:
+        "Initial perspective: the name (or role, if name_col is omitted) whose messages should be shown on the right as 'you'. Only meaningful with 3+ participants; the viewer can change it interactively. Omit for two-party chats — left/right then follows row order.",
     },
     max_rows: {
       type: "integer",
@@ -61,10 +68,17 @@ export const ShowChatTool = makeAssistantTool<Args, Result>({
   type: "frontend",
   toolName: "show_chat",
   description:
-    "Render a CSV of conversation rows as chat bubbles. Each row becomes one message; the `role_col` value decides which side of the chat the bubble sits on. " +
-    "Use this when the user wants to view a conversation-shaped dataset (chatlogs, support tickets, messaging exports). For arbitrary tabular data use show_table instead.",
+    "Render a CSV of conversation rows as chat bubbles. Handles two-party chats (left/right by role) and multi-party group chats (one color per participant, selectable point-of-view). " +
+    "Use this for chatlogs, support tickets, group-messaging exports, or any conversation-shaped dataset. For arbitrary tabular data use show_table instead.",
   parameters: PARAMETERS as never,
-  execute: async ({ path, role_col, content_col, name_col, max_rows }) => {
+  execute: async ({
+    path,
+    role_col,
+    content_col,
+    name_col,
+    pov,
+    max_rows,
+  }) => {
     const limit =
       typeof max_rows === "number" && max_rows > 0 ? max_rows : 500;
     const text = ws.readFile(path);
@@ -87,6 +101,7 @@ export const ShowChatTool = makeAssistantTool<Args, Result>({
       path: ws.normalizePath(path),
       messages,
       truncated: parsed.truncated,
+      pov: pov && pov.length > 0 ? pov : undefined,
     };
   },
 });
@@ -122,11 +137,52 @@ export const ShowChatToolUI = makeAssistantToolUI<Args, Result>({
   },
 });
 
+// Per-participant tint for the "other side" of the chat. Keep the list
+// short and high-contrast — most real conversations involve a handful of
+// people, and the wrap-around on a 5th+ participant is acceptable.
+const PARTICIPANT_PALETTE = [
+  "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-50",
+  "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-50",
+  "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-50",
+  "bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-50",
+  "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-50",
+  "bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-900/40 dark:text-fuchsia-50",
+];
+
+function identityOf(m: ChatMsg): string {
+  return m.name && m.name.length > 0 ? m.name : m.role;
+}
+
 function ChatPreview({ result }: { result: Result }) {
-  // Pick the first role we see as the "left" side; anything else goes right.
-  // This handles two-party chats (user/assistant, customer/agent) without
-  // hard-coding role names.
-  const leftRole = result.messages[0]?.role ?? "";
+  const participants = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of result.messages) {
+      const id = identityOf(m);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id]) => id);
+  }, [result.messages]);
+
+  // Default POV: model-supplied pov if it matches; otherwise null. With
+  // exactly two participants, null falls back to "first-seen on the left"
+  // (preserves the original two-party behavior).
+  const initialPov =
+    result.pov && participants.includes(result.pov) ? result.pov : null;
+  const [pov, setPov] = useState<string | null>(initialPov);
+
+  const colorByParticipant = useMemo(() => {
+    const map = new Map<string, string>();
+    let i = 0;
+    for (const p of participants) {
+      if (p === pov) continue;
+      map.set(p, PARTICIPANT_PALETTE[i % PARTICIPANT_PALETTE.length]!);
+      i++;
+    }
+    return map;
+  }, [participants, pov]);
+
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -140,29 +196,68 @@ function ChatPreview({ result }: { result: Result }) {
   }, [result.messages, query]);
   const hidden = result.messages.length - filtered.length;
 
+  // Two-party fallback: when no POV is selected and there are exactly two
+  // participants, mirror the legacy first-seen-left / other-right split so
+  // imported user/assistant transcripts still read like a chat.
+  const twoPartyLeft = participants.length === 2 ? participants[0] : null;
+
   return (
     <div className="flex flex-col">
-      <div className="flex items-center gap-2 border-b bg-muted/30 px-2 py-1.5">
-        <Search className="size-3.5 text-muted-foreground" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search messages…"
-          className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-        />
-        <span className="shrink-0 text-[10px] text-muted-foreground">
-          {filtered.length} / {result.messages.length}
-        </span>
+      <div className="flex flex-col gap-1.5 border-b bg-muted/30 px-2 py-1.5">
+        <div className="flex items-center gap-2">
+          <Search className="size-3.5 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search messages…"
+            className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+          />
+          <span className="shrink-0 text-[10px] text-muted-foreground">
+            {filtered.length} / {result.messages.length}
+          </span>
+        </div>
+        {participants.length > 2 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Eye className="size-3.5 text-muted-foreground" />
+            <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              viewing as
+            </span>
+            <PovChip
+              label="no one"
+              active={pov === null}
+              onClick={() => setPov(null)}
+            />
+            {participants.map((p) => (
+              <PovChip
+                key={p}
+                label={p}
+                active={pov === p}
+                onClick={() => setPov(p)}
+              />
+            ))}
+          </div>
+        )}
       </div>
       <div className="flex max-h-[560px] flex-col gap-2 overflow-y-auto px-3 py-3">
         {filtered.map((m, i) => {
-          const isLeft = m.role === leftRole;
+          const id = identityOf(m);
+          let isRight: boolean;
+          if (pov !== null) {
+            isRight = id === pov;
+          } else if (twoPartyLeft !== null) {
+            isRight = id !== twoPartyLeft;
+          } else {
+            isRight = false;
+          }
+          const bubbleClass = isRight
+            ? "bg-primary text-primary-foreground"
+            : (colorByParticipant.get(id) ?? "bg-muted text-foreground");
           return (
             <div
               key={i}
               className={cn(
                 "flex max-w-[80%] flex-col gap-0.5",
-                isLeft ? "self-start" : "self-end items-end",
+                isRight ? "self-end items-end" : "self-start",
               )}
             >
               <div className="text-[10px] text-muted-foreground">
@@ -171,9 +266,7 @@ function ChatPreview({ result }: { result: Result }) {
               <div
                 className={cn(
                   "rounded-2xl px-3 py-1.5 text-xs whitespace-pre-wrap break-words",
-                  isLeft
-                    ? "bg-muted text-foreground"
-                    : "bg-primary text-primary-foreground",
+                  bubbleClass,
                 )}
               >
                 {highlight(m.content, query)}
@@ -198,6 +291,31 @@ function ChatPreview({ result }: { result: Result }) {
         </div>
       )}
     </div>
+  );
+}
+
+function PovChip({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+        active
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-border bg-background text-muted-foreground hover:bg-muted",
+      )}
+    >
+      {label}
+    </button>
   );
 }
 

@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   makeAssistantTool,
   makeAssistantToolUI,
+  useToolArgsStatus,
 } from "@assistant-ui/react";
 import {
   ChevronDown,
   ChevronRight,
   Download,
   FileText,
+  Loader2,
   TerminalSquare,
   Trash2,
 } from "lucide-react";
@@ -81,9 +83,25 @@ export const RunPythonTool = makeAssistantTool<Args, PythonRunResult>({
 export const RunPythonToolUI = makeAssistantToolUI<Args, PythonRunResult>({
   toolName: "run_python",
   render: ({ args, result, isError, status }) => {
+    // `args.code` is the progressively-decoded prefix while the model is
+    // still streaming the tool call (see chatAdapter's toolUseInputDelta
+    // handler). `propStatus.code` tells us whether the field is still
+    // streaming or has finished.
+    const { propStatus } = useToolArgsStatus<Args>();
+    const code = args?.code ?? "";
+    const streaming = propStatus.code === "streaming";
+    // DIAG: remove once streaming is verified end-to-end
+    console.info("[run_python render]", {
+      hasCode: typeof args?.code === "string",
+      codeLen: code.length,
+      streaming,
+      propStatus,
+      status: status.type,
+    });
     return (
       <RunPythonView
-        args={args}
+        code={code}
+        streaming={streaming}
         result={result}
         isError={isError}
         status={status}
@@ -112,23 +130,32 @@ function formatBytes(n: number): string {
 }
 
 function RunPythonView({
-  args,
+  code,
+  streaming,
   result,
   isError,
   status,
 }: {
-  args: Args;
+  code: string;
+  streaming: boolean;
   result: unknown;
   isError?: boolean;
   status: Status;
 }) {
-  const [codeOpen, setCodeOpen] = useState(false);
   const running = status.type === "running";
+  // Auto-open the code panel the first time we see characters streaming, and
+  // keep it open afterwards — otherwise the panel snaps shut the instant the
+  // stream ends and the user loses what they were watching. An explicit user
+  // collapse takes precedence from then on.
+  const [userOverride, setUserOverride] = useState<boolean | null>(null);
+  const everStreamedRef = useRef(false);
+  if (code.length > 0 || streaming) everStreamedRef.current = true;
+  const codeOpen = userOverride ?? everStreamedRef.current;
 
   return (
     <div className="my-2 rounded-lg border bg-card text-card-foreground">
       <button
-        onClick={() => setCodeOpen((v) => !v)}
+        onClick={() => setUserOverride(!codeOpen)}
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium hover:bg-muted/50"
       >
         {codeOpen ? (
@@ -149,31 +176,30 @@ function RunPythonView({
       </button>
 
       {codeOpen && (
-        <pre className="overflow-x-auto border-t bg-muted/30 px-3 py-2 text-xs leading-relaxed">
-          <code>{args.code}</code>
+        <pre className="max-h-96 overflow-auto border-t bg-muted/30 px-3 py-2 text-xs leading-relaxed">
+          <code>
+            {code}
+            {streaming && (
+              <span className="ml-0.5 animate-pulse text-muted-foreground">
+                ▍
+              </span>
+            )}
+          </code>
         </pre>
       )}
 
-      <RunPythonStatus status={status} />
+      {running && !isError && !isRunResult(result) && (
+        <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" />
+          <span>Running…</span>
+        </div>
+      )}
       {isError && (
         <pre className="border-t bg-destructive/10 px-3 py-2 text-xs whitespace-pre-wrap text-destructive">
           {typeof result === "string" ? result : JSON.stringify(result)}
         </pre>
       )}
       {!isError && isRunResult(result) && <RunPythonResult result={result} />}
-    </div>
-  );
-}
-
-function RunPythonStatus({ status }: { status: Status }) {
-  const reason =
-    "reason" in status && typeof status.reason === "string"
-      ? ` (${status.reason})`
-      : "";
-  return (
-    <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-      status: {status.type}
-      {reason}
     </div>
   );
 }
@@ -222,23 +248,49 @@ function RunPythonResult({ result }: { result: PythonRunResult }) {
 }
 
 function NamespaceChanges({ ns }: { ns: PythonRunResult["namespace"] }) {
+  const [open, setOpen] = useState(false);
+  const summary = [
+    ns.added.length ? `${ns.added.length} added` : null,
+    ns.changed.length ? `${ns.changed.length} changed` : null,
+    ns.removed.length ? `${ns.removed.length} removed` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
-    <div className="flex flex-col gap-1 border-t bg-muted/10 px-3 py-2">
-      {ns.added.map((v) => (
-        <VarLine key={`a-${v.name}`} v={v} kind="added" />
-      ))}
-      {ns.changed.map((v) => (
-        <VarLine key={`c-${v.name}`} v={v} kind="changed" />
-      ))}
-      {ns.removed.map((name) => (
-        <div
-          key={`r-${name}`}
-          className="flex items-center gap-2 text-xs text-muted-foreground"
-        >
-          <span className="font-mono line-through">{name}</span>
-          <span className="text-[10px] uppercase tracking-wide">removed</span>
+    <div className="border-t bg-muted/10">
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-muted/30"
+      >
+        {open ? (
+          <ChevronDown className="size-3.5" />
+        ) : (
+          <ChevronRight className="size-3.5" />
+        )}
+        <span className="font-medium">python env</span>
+        <span className="text-muted-foreground">{summary}</span>
+      </button>
+      {open && (
+        <div className="flex flex-col gap-1 border-t px-3 py-2">
+          {ns.added.map((v) => (
+            <VarLine key={`a-${v.name}`} v={v} kind="added" />
+          ))}
+          {ns.changed.map((v) => (
+            <VarLine key={`c-${v.name}`} v={v} kind="changed" />
+          ))}
+          {ns.removed.map((name) => (
+            <div
+              key={`r-${name}`}
+              className="flex items-center gap-2 text-xs text-muted-foreground"
+            >
+              <span className="font-mono line-through">{name}</span>
+              <span className="text-[10px] uppercase tracking-wide">
+                removed
+              </span>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
     </div>
   );
 }

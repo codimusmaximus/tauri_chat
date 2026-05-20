@@ -8,6 +8,7 @@ import type {
   ToolCallMessagePart,
   Tool,
 } from "@assistant-ui/react";
+import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { getThreadThinkingBudget } from "./thinking";
 import { loadSettings } from "./settings";
@@ -43,10 +44,15 @@ const WORKSPACE_INSTRUCTIONS =
   "Each chat gets its own isolated workspace (no cross-thread leaking); the user can delete a chat to wipe its files. " +
   "The `run_python` tool's working directory IS the workspace root, so `pd.read_csv('sales.csv')` and `fig.savefig('plot.png')` just work. " +
   "Uploaded user files land in the workspace at the path shown in the upload notification.\n\n" +
-  "File CRUD tools (use these for small/quick operations; use run_python for anything computational):\n" +
+  "**Choosing the right tool — important:**\n" +
+  "  • **Python code → always `run_python`.** Never write `.py` files via `write_file` thinking you'll \"run them later\" — there is no separate execution step, and the persistent per-thread namespace already keeps your functions, imports, and variables alive across calls. If you want to reuse a helper later, just `def` it in run_python; it stays available.\n" +
+  "  • `write_file` is for **non-code artifacts**: a README, a JSON config, a CSV, an HTML/markdown report — things the user will read or download, not run.\n" +
+  "  • For computation, transformation, plotting, or data work → `run_python` (faster, has state).\n" +
+  "  • For quick reads/edits of existing text files → the file CRUD tools below.\n\n" +
+  "File CRUD tools:\n" +
   "  • `list_files()` — show everything in the workspace with sizes and mime types. Call this first if you don't already know what's available.\n" +
   "  • `read_file({ path, start_line?, end_line? })` — read text. start_line/end_line are 1-based inclusive; use them for huge files to avoid blowing context.\n" +
-  "  • `write_file({ path, content })` — create or overwrite a text file. For binary data use `run_python` (e.g. `open('out.png','wb').write(bytes)`).\n" +
+  "  • `write_file({ path, content })` — create or overwrite a text file (see tool-choice rules above; not for Python you intend to execute). For binary data use `run_python`.\n" +
   "  • `delete_file({ path })` — remove a file.\n" +
   "  • `update_file_regex({ path, pattern, replacement, flags? })` — JS regex substitution (supports $1, $&, $<name>). Default flags 'g'.\n" +
   "  • `update_file_lines({ path, start_line, end_line, replacement })` — replace lines [start_line..end_line] (1-based inclusive) with replacement text.\n\n" +
@@ -255,9 +261,25 @@ async function* streamOneTurn(
         const existing = state.toolParts.get(event.id);
         if (existing) {
           const idx = accumulated.indexOf(existing);
+          const argsText = existing.argsText + event.partialJson;
+          // Parse the partial JSON so `args` carries the in-flight fields
+          // (with a metadata symbol the framework uses to drive
+          // `useToolArgsStatus`). Without this, tool UIs see `args = {}`
+          // until toolUseStop and there's no streaming display.
+          const args = (parsePartialJsonObject(argsText) ?? {}) as never;
+          // DIAG: remove once streaming is verified end-to-end
+          console.info("[chat] toolUseInputDelta", {
+            id: event.id,
+            argsTextLen: argsText.length,
+            argsCodeLen:
+              typeof (args as { code?: unknown }).code === "string"
+                ? (args as { code: string }).code.length
+                : null,
+          });
           const updated: ToolCallMessagePart = {
             ...existing,
-            argsText: existing.argsText + event.partialJson,
+            args,
+            argsText,
           };
           state.toolParts.set(event.id, updated);
           if (idx >= 0) accumulated[idx] = updated;

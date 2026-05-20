@@ -226,6 +226,10 @@ const AssistantMessage: FC = () => {
                 );
               }
               case "group-tool":
+                // A "group" of one tool is just the tool itself — wrapping
+                // it in `ToolGroupRoot` produces the redundant "1 tool
+                // call" header on top of the tool's own card.
+                if (part.indices.length <= 1) return children;
                 return (
                   <ToolGroupRoot>
                     <ToolGroupTrigger

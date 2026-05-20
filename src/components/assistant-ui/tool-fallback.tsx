@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   useScrollLock,
+  useToolArgsStatus,
   type ToolCallMessagePartStatus,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
@@ -19,6 +20,11 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+
+// Long string values get their own pre-block; shorter scalars render inline
+// next to the key. Picked empirically — at ~64 chars the inline render
+// wraps awkwardly in our typical sidebar widths.
+const INLINE_STRING_LIMIT = 64;
 
 const ANIMATION_DURATION = 200;
 
@@ -184,23 +190,100 @@ function ToolFallbackContent({
 }
 
 function ToolFallbackArgs({
+  args,
   argsText,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
+  args?: Record<string, unknown>;
   argsText?: string;
 }) {
-  if (!argsText) return null;
+  // `useToolArgsStatus` reads the active tool-call part state from context
+  // (set up by the framework's `PartByIndexProvider`) and reports which
+  // top-level fields are still streaming. `args` carries the partial values
+  // already decoded — see chatAdapter.ts's `toolUseInputDelta` handler.
+  const { propStatus } = useToolArgsStatus();
+  const keys = args ? Object.keys(args) : [];
+
+  // Fallback: nothing parsed yet (or non-object input). Show raw argsText
+  // so the panel isn't blank during the brief pre-first-field window.
+  if (keys.length === 0) {
+    if (!argsText) return null;
+    return (
+      <div
+        data-slot="tool-fallback-args"
+        className={cn("aui-tool-fallback-args px-4", className)}
+        {...props}
+      >
+        <pre className="aui-tool-fallback-args-value whitespace-pre-wrap break-words text-xs">
+          {argsText}
+        </pre>
+      </div>
+    );
+  }
 
   return (
     <div
       data-slot="tool-fallback-args"
-      className={cn("aui-tool-fallback-args px-4", className)}
+      className={cn(
+        "aui-tool-fallback-args flex flex-col gap-1.5 px-4",
+        className,
+      )}
       {...props}
     >
-      <pre className="aui-tool-fallback-args-value whitespace-pre-wrap break-words">
-        {argsText}
-      </pre>
+      {keys.map((key) => (
+        <ToolFallbackArgField
+          key={key}
+          name={key}
+          value={args![key]}
+          streaming={propStatus[key] === "streaming"}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ToolFallbackArgField({
+  name,
+  value,
+  streaming,
+}: {
+  name: string;
+  value: unknown;
+  streaming: boolean;
+}) {
+  if (typeof value === "string") {
+    const isLong = value.includes("\n") || value.length > INLINE_STRING_LIMIT;
+    if (isLong) {
+      return (
+        <div>
+          <span className="font-mono text-xs text-muted-foreground">
+            {name}:
+          </span>
+          <pre className="mt-0.5 max-h-64 overflow-auto rounded bg-muted/30 px-2 py-1 text-xs whitespace-pre-wrap break-words">
+            {value}
+            {streaming && (
+              <span className="ml-0.5 animate-pulse text-muted-foreground">
+                ▍
+              </span>
+            )}
+          </pre>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-wrap items-baseline gap-1 text-xs">
+        <span className="font-mono text-muted-foreground">{name}:</span>
+        <span className="font-mono">{JSON.stringify(value)}</span>
+        {streaming && <span className="text-muted-foreground">…</span>}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-baseline gap-1 text-xs">
+      <span className="font-mono text-muted-foreground">{name}:</span>
+      <span className="font-mono">{JSON.stringify(value)}</span>
+      {streaming && <span className="text-muted-foreground">…</span>}
     </div>
   );
 }
@@ -270,21 +353,34 @@ function ToolFallbackError({
 
 const ToolFallbackImpl: ToolCallMessagePartComponent = ({
   toolName,
+  args,
   argsText,
   result,
   status,
 }) => {
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
+  const isRunning = status?.type === "running";
+
+  // Auto-open while the model is still streaming args, and keep it open
+  // after the call finishes (so the user can still see what was sent).
+  // An explicit collapse from the user wins from then on.
+  const [userOverride, setUserOverride] = useState<boolean | null>(null);
+  const everOpenedRef = useRef(false);
+  if (isRunning || (argsText?.length ?? 0) > 0) everOpenedRef.current = true;
+  const open = userOverride ?? everOpenedRef.current;
 
   return (
     <ToolFallbackRoot
+      open={open}
+      onOpenChange={setUserOverride}
       className={cn(isCancelled && "border-muted-foreground/30 bg-muted/30")}
     >
       <ToolFallbackTrigger toolName={toolName} status={status} />
       <ToolFallbackContent>
         <ToolFallbackError status={status} />
         <ToolFallbackArgs
+          args={args as Record<string, unknown> | undefined}
           argsText={argsText}
           className={cn(isCancelled && "opacity-60")}
         />

@@ -1,12 +1,17 @@
 // In-browser workspace store: a flat namespace of files identified by
-// absolute paths under "/". Backed by `$APPDATA/workspace/` on disk via
-// `workspaceDisk.ts` — call `init()` once on app startup, then every
-// mutation here is mirrored to disk best-effort (async, fire-and-forget;
-// failures are logged but don't block the UI).
+// absolute paths under "/". Scoped per chat thread — each thread has its
+// own isolated set of files. Backed by `$APPDATA/workspace/<threadId>/` on
+// disk via `workspaceDisk.ts`.
+//
+// Lifecycle: call `switchThread(id)` whenever the active thread changes
+// (CurrentThreadBinder does this). Mutations mirror to disk best-effort
+// (async, fire-and-forget; failures are logged but don't block the UI)
+// using the currently active thread id.
 
 import { createPatch } from "diff";
 
 import {
+  deleteThreadWorkspace,
   loadAllFromDisk,
   persistFile,
   unlinkFile,
@@ -27,43 +32,62 @@ export type WorkspaceDiff = {
 
 const files = new Map<string, Uint8Array>();
 const subscribers = new Set<() => void>();
-let initialized = false;
-let initPromise: Promise<void> | null = null;
+let currentThreadId: string | null = null;
+// Bumped on every switchThread call so a late-arriving disk load can detect
+// that the user has already moved on and skip its commit.
+let switchEpoch = 0;
 
 function notify() {
   for (const cb of subscribers) cb();
 }
 
 function mirrorWrite(path: string, data: Uint8Array): void {
-  if (!initialized) return;
-  persistFile(path, data).catch((err) =>
-    console.error("[workspace] disk write failed", path, err),
+  const tid = currentThreadId;
+  if (!tid) return;
+  persistFile(tid, path, data).catch((err) =>
+    console.error("[workspace] disk write failed", tid, path, err),
   );
 }
 
 function mirrorDelete(path: string): void {
-  if (!initialized) return;
-  unlinkFile(path).catch((err) =>
-    console.error("[workspace] disk delete failed", path, err),
+  const tid = currentThreadId;
+  if (!tid) return;
+  unlinkFile(tid, path).catch((err) =>
+    console.error("[workspace] disk delete failed", tid, path, err),
   );
 }
 
 /**
- * Load any existing files from disk into memory. Idempotent — safe to call
- * multiple times; subsequent calls return the in-flight (or completed)
- * Promise. Must be awaited before any read/write happens, otherwise the
- * initial sync from Pyodide would clobber the persisted state.
+ * Switch the active thread. Synchronously clears the in-memory map and
+ * notifies subscribers (so UI immediately reflects the new empty/loading
+ * state), then asynchronously loads the new thread's files from disk and
+ * commits them — unless another switch has fired in the meantime.
+ *
+ * Passing `null` (e.g. when no thread is selected) clears the workspace and
+ * makes subsequent mutations no-ops on disk. They still update the in-memory
+ * map so the UI stays responsive.
  */
-export async function init(): Promise<void> {
-  if (initPromise) return initPromise;
-  initPromise = (async () => {
-    const disk = await loadAllFromDisk();
-    files.clear();
-    for (const [k, v] of disk) files.set(k, v);
-    initialized = true;
-    notify();
-  })();
-  return initPromise;
+export async function switchThread(threadId: string | null): Promise<void> {
+  if (threadId === currentThreadId) return;
+  const epoch = ++switchEpoch;
+  currentThreadId = threadId;
+  files.clear();
+  notify();
+  if (!threadId) return;
+  const disk = await loadAllFromDisk(threadId);
+  if (epoch !== switchEpoch) return; // another switch happened — discard
+  // Merge: don't clobber writes that happened during the await (rare, but
+  // possible if the user uploaded a file before load completed).
+  for (const [k, v] of disk) {
+    if (!files.has(k)) files.set(k, v);
+  }
+  notify();
+}
+
+/** Remove all on-disk traces of a thread's workspace. Called by the thread
+ * delete flow so we don't leak storage when a chat is removed. */
+export async function purgeThread(threadId: string): Promise<void> {
+  await deleteThreadWorkspace(threadId);
 }
 
 export function subscribe(cb: () => void): () => void {
@@ -447,7 +471,7 @@ export function totalBytes(): number {
 /** Reset module-level singleton state. Tests only — never call from app code. */
 export function _resetForTests(): void {
   files.clear();
-  initialized = false;
-  initPromise = null;
+  currentThreadId = null;
+  switchEpoch = 0;
   subscribers.clear();
 }

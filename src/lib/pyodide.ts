@@ -61,8 +61,12 @@ export function getPyodide(): Promise<PyodideAPI> {
       })) as PyodideAPI;
       setStatus({
         state: "loading",
-        stage: "loading numpy, pandas, matplotlib, scipy, scikit-learn, networkx…",
+        stage:
+          "loading numpy, pandas, matplotlib, scipy, scikit-learn, networkx, sqlite3…",
       });
+      // sqlite3 ships as a loadable Pyodide package (C extension), not in
+      // the base CPython stdlib that's auto-available — has to be requested
+      // explicitly here.
       await pyodide.loadPackage([
         "numpy",
         "pandas",
@@ -70,6 +74,7 @@ export function getPyodide(): Promise<PyodideAPI> {
         "scipy",
         "scikit-learn",
         "networkx",
+        "sqlite3",
       ]);
       await pyodide.runPythonAsync(`
 import matplotlib

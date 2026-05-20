@@ -33,21 +33,24 @@ const NAMESPACE_INSTRUCTIONS =
   "Do NOT re-import pandas or re-load the same CSV on each call — once `df = pd.read_csv('sales.csv')` has run, just refer to `df` next time. " +
   "Each tool result includes a `namespace` summary listing variables that were `added`, `changed`, or `removed` by that call (with type, and shape/columns/len when relevant). " +
   "Use it as your authoritative view of what's currently defined — there is no separate inspect tool. " +
-  "Preinstalled: numpy, pandas, matplotlib (Agg backend), scipy, scikit-learn (`sklearn`), networkx (`nx`). " +
+  "Preinstalled packages: numpy, pandas, matplotlib (Agg backend), scipy, scikit-learn (`sklearn`), networkx (`nx`). " +
+  "Standard library: `sqlite3` is available (CPython stdlib). To persist a SQLite database across calls (and across sessions), connect to a file in the workspace, e.g. `sqlite3.connect('data.db')` — the cwd is the workspace root, so the .db file shows up alongside your other files and is saved to disk for this chat. " +
   "If you need a clean slate, just `del` the variables you no longer want, or open a new chat thread (each thread has its own isolated namespace).";
 
 const WORKSPACE_INSTRUCTIONS =
-  "You have access to a per-session virtual workspace — a flat namespace of files identified by paths like `/sales.csv`. " +
+  "You have a per-chat virtual workspace — a flat namespace of files identified by paths like `/sales.csv`. " +
+  "Files persist to disk under this chat thread: everything you write here is still there next time the user opens this thread. " +
+  "Each chat gets its own isolated workspace (no cross-thread leaking); the user can delete a chat to wipe its files. " +
   "The `run_python` tool's working directory IS the workspace root, so `pd.read_csv('sales.csv')` and `fig.savefig('plot.png')` just work. " +
   "Uploaded user files land in the workspace at the path shown in the upload notification.\n\n" +
   "File CRUD tools (use these for small/quick operations; use run_python for anything computational):\n" +
-  "  • `list_files()` — show everything in the workspace with sizes and mime types. Call this first to see what's available.\n" +
+  "  • `list_files()` — show everything in the workspace with sizes and mime types. Call this first if you don't already know what's available.\n" +
   "  • `read_file({ path, start_line?, end_line? })` — read text. start_line/end_line are 1-based inclusive; use them for huge files to avoid blowing context.\n" +
-  "  • `write_file({ path, content })` — create or overwrite a text file.\n" +
+  "  • `write_file({ path, content })` — create or overwrite a text file. For binary data use `run_python` (e.g. `open('out.png','wb').write(bytes)`).\n" +
   "  • `delete_file({ path })` — remove a file.\n" +
   "  • `update_file_regex({ path, pattern, replacement, flags? })` — JS regex substitution (supports $1, $&, $<name>). Default flags 'g'.\n" +
   "  • `update_file_lines({ path, start_line, end_line, replacement })` — replace lines [start_line..end_line] (1-based inclusive) with replacement text.\n\n" +
-  "After every run_python call you'll see which files were added / modified / removed.\n\n" +
+  "After every run_python call you'll see which files were added / modified / removed — both file-tool writes and Pyodide writes go to the same place and persist the same way.\n\n" +
   "To surface workspace files to the user in your reply, embed them in markdown:\n" +
   "  • `[Download sales.csv](attachment://file/sales.csv)` — renders as a download button\n" +
   "  • `![chart](attachment://file/plot.png)` — renders the image inline\n" +

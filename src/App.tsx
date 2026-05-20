@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { RunPythonTool, RunPythonToolUI } from "@/tools/runPython";
 import { FILE_TOOLS } from "@/tools/files";
-import * as ws from "@/lib/workspace";
 import "./App.css";
 
 function useSystemDarkMode() {
@@ -40,41 +39,10 @@ function useRuntime() {
   });
 }
 
-function useWorkspaceInit(): boolean {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    ws.init()
-      .catch((err) => {
-        // Disk init failed — proceed with an empty in-memory workspace rather
-        // than blocking the whole app. Subsequent mutations will still try to
-        // mirror to disk (and likely fail the same way), which is logged but
-        // non-fatal.
-        console.error("[workspace] init failed", err);
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return ready;
-}
-
 export default function App() {
   const runtime = useRuntime();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const wsReady = useWorkspaceInit();
   useSystemDarkMode();
-
-  if (!wsReady) {
-    return (
-      <div className="flex h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
-        Loading workspace…
-      </div>
-    );
-  }
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>

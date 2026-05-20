@@ -1,6 +1,8 @@
 import { LazyStore } from "@tauri-apps/plugin-store";
 import type { ExportedMessageRepositoryItem } from "@assistant-ui/react";
 
+import { deleteThreadWorkspace } from "./workspaceDisk";
+
 const store = new LazyStore("threads.json");
 
 const KEY_THREADS = "threads";
@@ -55,6 +57,9 @@ export async function deleteThread(id: string): Promise<void> {
   await store.delete(messagesKey(id));
   await store.delete(headKey(id));
   await store.save();
+  // Files live in $APPDATA/workspace/<id>/ — drop them too so deleting a
+  // chat reclaims its file storage.
+  await deleteThreadWorkspace(id);
 }
 
 export type LoadedMessages = {

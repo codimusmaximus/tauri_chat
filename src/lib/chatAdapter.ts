@@ -19,6 +19,13 @@ import {
 
 const MAX_TURNS = 20;
 
+const FIGURE_REF_INSTRUCTIONS =
+  "When the `run_python` tool returns figures, you can embed them inline in your reply with markdown image references:\n\n" +
+  "    ![alt text](attachment://figure/N)\n\n" +
+  "where N is a 0-based index that counts figures across all `run_python` calls in this conversation, in the order they were produced. " +
+  "If the first run_python call produced 2 figures and the second produced 1, then N=0 and N=1 refer to the first call's figures and N=2 refers to the second call's figure. " +
+  "Do not use toolCallIds in the reference — just the integer index.";
+
 type StreamEvent =
   | { kind: "textDelta"; text: string }
   | { kind: "toolUseStart"; id: string; name: string }
@@ -198,14 +205,20 @@ export const tauriChatAdapter: ChatModelAdapter = {
       throw new Error("Set your Anthropic API key in Settings first.");
     }
 
-    const system =
+    const conversation = toRustMessages(messages);
+    const tools = toolsForAnthropic(context.tools);
+
+    const userSystem =
       settings.systemPrompt.trim() ||
       extractSystem(messages) ||
       context.system ||
-      undefined;
+      "";
+    const hasRunPython = !!tools?.some((t) => t.name === "run_python");
+    const system =
+      [hasRunPython ? FIGURE_REF_INSTRUCTIONS : null, userSystem]
+        .filter(Boolean)
+        .join("\n\n") || undefined;
 
-    const conversation = toRustMessages(messages);
-    const tools = toolsForAnthropic(context.tools);
     const accumulated: ThreadAssistantMessagePart[] = [];
 
     console.info(

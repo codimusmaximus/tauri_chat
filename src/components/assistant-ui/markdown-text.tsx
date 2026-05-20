@@ -8,6 +8,7 @@ import {
   unstable_memoizeMarkdownComponents as memoizeMarkdownComponents,
   useIsMarkdownCodeBlock,
 } from "@assistant-ui/react-markdown";
+import { useAuiState } from "@assistant-ui/react";
 import remarkGfm from "remark-gfm";
 import { type FC, memo, useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -20,12 +21,121 @@ const MarkdownTextImpl = () => {
     <MarkdownTextPrimitive
       remarkPlugins={[remarkGfm]}
       className="aui-md"
+      // Permit our custom `attachment://figure/<toolCallId>/<index>` URLs
+      // (react-markdown's default URL transform strips unknown schemes).
+      urlTransform={passThroughUrl}
       components={defaultComponents}
     />
   );
 };
 
 export const MarkdownText = memo(MarkdownTextImpl);
+
+function passThroughUrl(value: string): string {
+  return value;
+}
+
+// Accepts both the short global-index form (preferred) and the legacy
+// per-toolCallId form. Claude tends to hallucinate the long opaque ids,
+// so the global form is what the system prompt teaches.
+const FIGURE_REF_SHORT = /^attachment:\/\/figure\/(\d+)\/?$/;
+const FIGURE_REF_LONG = /^attachment:\/\/figure\/([^/?#]+)\/(\d+)\/?$/;
+const FIGURE_REF = /^attachment:\/\/figure\//;
+
+function collectFigures(
+  messages: ReadonlyArray<{ role: string; content: ReadonlyArray<unknown> }>,
+): Array<{ toolCallId: string; index: number; b64: string }> {
+  const out: Array<{ toolCallId: string; index: number; b64: string }> = [];
+  for (const m of messages) {
+    if (m.role !== "assistant") continue;
+    for (const partUnknown of m.content) {
+      const part = partUnknown as {
+        type?: string;
+        toolCallId?: string;
+        result?: { figures?: string[] } | unknown;
+      };
+      if (part.type !== "tool-call") continue;
+      const result = part.result as { figures?: string[] } | undefined;
+      const figures = result?.figures;
+      if (!Array.isArray(figures)) continue;
+      figures.forEach((b64, i) => {
+        if (typeof b64 === "string") {
+          out.push({
+            toolCallId: part.toolCallId ?? "",
+            index: i,
+            b64,
+          });
+        }
+      });
+    }
+  }
+  return out;
+}
+
+function useFigureDataUrl(src: string): {
+  dataUrl?: string;
+  reason?: string;
+} {
+  const messages = useAuiState((s) => s.thread.messages) ?? [];
+  const figures = collectFigures(messages);
+
+  // Preferred: ![alt](attachment://figure/N) where N is the global index.
+  const shortMatch = src.match(FIGURE_REF_SHORT);
+  if (shortMatch) {
+    const n = Number(shortMatch[1]);
+    const entry = figures[n];
+    if (entry) return { dataUrl: `data:image/png;base64,${entry.b64}` };
+    return { reason: `index ${n} out of ${figures.length} figures` };
+  }
+
+  // Legacy: ![alt](attachment://figure/<toolCallId>/<index>) with exact id.
+  const longMatch = src.match(FIGURE_REF_LONG);
+  if (longMatch) {
+    const [, toolCallId, idxStr] = longMatch;
+    const index = Number(idxStr);
+    const exact = figures.find(
+      (f) => f.toolCallId === toolCallId && f.index === index,
+    );
+    if (exact) return { dataUrl: `data:image/png;base64,${exact.b64}` };
+    // Fallback: ignore the (likely hallucinated) toolCallId, use the index
+    // as a 1-based pick among figures from that position.
+    const fallback = figures[index];
+    if (fallback) {
+      return {
+        dataUrl: `data:image/png;base64,${fallback.b64}`,
+      };
+    }
+    return {
+      reason: `tool ${toolCallId} #${index} not found; have ${figures.length}`,
+    };
+  }
+
+  return { reason: "unrecognised reference format" };
+}
+
+function FigureRef({ src, alt }: { src: string; alt: string }) {
+  const { dataUrl, reason } = useFigureDataUrl(src);
+
+  if (!dataUrl) {
+    if (reason) console.warn("[figureRef] missing", { src, reason });
+    return <MissingFigure label={reason ? `${src} (${reason})` : src} />;
+  }
+  return (
+    <img
+      src={dataUrl}
+      alt={alt}
+      className="my-3 max-h-[600px] w-auto rounded-md border border-border"
+    />
+  );
+}
+
+function MissingFigure({ label }: { label: string }) {
+  return (
+    <span className="inline-block rounded-md border border-dashed border-muted-foreground/40 px-2 py-1 text-xs text-muted-foreground">
+      missing figure: {label}
+    </span>
+  );
+}
 
 const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
   const { isCopied, copyToClipboard } = useCopyToClipboard();
@@ -238,6 +348,22 @@ const defaultComponents = memoizeMarkdownComponents({
         className={cn(
           !isCodeBlock &&
             "aui-md-inline-code rounded-md border border-border/50 bg-muted/50 px-1.5 py-0.5 font-mono text-[0.85em]",
+          className,
+        )}
+        {...props}
+      />
+    );
+  },
+  img: function Img({ src, alt, className, ...props }) {
+    if (typeof src === "string" && FIGURE_REF.test(src)) {
+      return <FigureRef src={src} alt={alt ?? ""} />;
+    }
+    return (
+      <img
+        src={src}
+        alt={alt}
+        className={cn(
+          "aui-md-img my-2 max-h-[600px] w-auto rounded-md",
           className,
         )}
         {...props}

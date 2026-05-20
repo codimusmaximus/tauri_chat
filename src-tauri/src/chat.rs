@@ -1,8 +1,17 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
+use tokio::sync::Notify;
+
+/// In-flight stream cancellation handles, keyed by a client-supplied stream id.
+/// Inserted at the top of `chat_stream`, removed when the stream exits.
+/// `chat_cancel` looks up by id and triggers the `Notify`, which wakes up the
+/// streaming `select!` and lets the request connection drop cleanly.
+#[derive(Default)]
+pub struct CancelMap(Mutex<HashMap<String, Arc<Notify>>>);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChatError {
@@ -148,12 +157,58 @@ pub async fn chat_stream(
     messages: Vec<ChatMessage>,
     tools: Option<Vec<ToolDef>>,
     thinking_budget: Option<u32>,
+    stream_id: String,
     on_event: Channel<StreamEvent>,
+    cancel_map: tauri::State<'_, CancelMap>,
 ) -> Result<(), ChatError> {
     if api_key.trim().is_empty() {
         return Err(ChatError::MissingKey);
     }
 
+    // Register a cancellation handle for this stream. The frontend invokes
+    // `chat_cancel(stream_id)` to signal abort; we honor it via tokio::select!.
+    let cancel = Arc::new(Notify::new());
+    cancel_map
+        .0
+        .lock()
+        .unwrap()
+        .insert(stream_id.clone(), Arc::clone(&cancel));
+
+    // Pulled into its own scope so we can always run the deregister step below
+    // regardless of how we exit (success, http error, cancel).
+    let result = run_stream(
+        api_key,
+        model,
+        system,
+        messages,
+        tools,
+        thinking_budget,
+        &on_event,
+        &cancel,
+    )
+    .await;
+
+    cancel_map.0.lock().unwrap().remove(&stream_id);
+    result
+}
+
+#[tauri::command]
+pub fn chat_cancel(stream_id: String, cancel_map: tauri::State<'_, CancelMap>) {
+    if let Some(notify) = cancel_map.0.lock().unwrap().get(&stream_id) {
+        notify.notify_waiters();
+    }
+}
+
+async fn run_stream(
+    api_key: String,
+    model: String,
+    system: Option<String>,
+    messages: Vec<ChatMessage>,
+    tools: Option<Vec<ToolDef>>,
+    thinking_budget: Option<u32>,
+    on_event: &Channel<StreamEvent>,
+    cancel: &Notify,
+) -> Result<(), ChatError> {
     let anthropic_messages: Vec<AnthropicMessage> = messages
         .iter()
         .filter(|m| m.role == "user" || m.role == "assistant")
@@ -185,14 +240,22 @@ pub async fn chat_stream(
     };
 
     let client = reqwest::Client::new();
-    let resp = client
-        .post("https://api.anthropic.com/v1/messages")
-        .header("x-api-key", &api_key)
-        .header("anthropic-version", "2023-06-01")
-        .header("content-type", "application/json")
-        .json(&req)
-        .send()
-        .await?;
+
+    // Race the request itself against cancel: if the user clicks Stop before
+    // the response headers come back, we still want to abort.
+    let resp = tokio::select! {
+        r = client
+            .post("https://api.anthropic.com/v1/messages")
+            .header("x-api-key", &api_key)
+            .header("anthropic-version", "2023-06-01")
+            .header("content-type", "application/json")
+            .json(&req)
+            .send() => r?,
+        _ = cancel.notified() => {
+            let _ = on_event.send(StreamEvent::Done { stop_reason: Some("cancelled".into()) });
+            return Ok(());
+        }
+    };
 
     if !resp.status().is_success() {
         let status = resp.status();
@@ -205,14 +268,26 @@ pub async fn chat_stream(
     let mut blocks: HashMap<i64, BlockKind> = HashMap::new();
     let mut stop_reason: Option<String> = None;
 
-    while let Some(chunk) = stream.next().await {
-        let bytes = chunk?;
-        buf.push_str(&String::from_utf8_lossy(&bytes));
+    loop {
+        tokio::select! {
+            biased;
+            _ = cancel.notified() => {
+                // Drop the response stream → underlying connection closes.
+                drop(stream);
+                let _ = on_event.send(StreamEvent::Done { stop_reason: Some("cancelled".into()) });
+                return Ok(());
+            }
+            chunk = stream.next() => {
+                let Some(chunk) = chunk else { break };
+                let bytes = chunk?;
+                buf.push_str(&String::from_utf8_lossy(&bytes));
 
-        while let Some(idx) = buf.find("\n\n") {
-            let frame = buf[..idx].to_string();
-            buf.drain(..idx + 2);
-            handle_frame(&frame, &on_event, &mut blocks, &mut stop_reason);
+                while let Some(idx) = buf.find("\n\n") {
+                    let frame = buf[..idx].to_string();
+                    buf.drain(..idx + 2);
+                    handle_frame(&frame, on_event, &mut blocks, &mut stop_reason);
+                }
+            }
         }
     }
 

@@ -84,6 +84,11 @@
   #root {
     height: 100%;
     margin: 0;
+    /* Lock the document so nothing inside can scroll the whole page.
+     * The chat viewport (Thread.Viewport) is the only intentional scroll
+     * container — anything else getting taller than its parent is a bug
+     * to find, not a scroll to allow. */
+    overflow: hidden;
     background: var(--background);
     color: var(--foreground);
     font-family:

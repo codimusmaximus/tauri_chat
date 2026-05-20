@@ -28,6 +28,14 @@ const FIGURE_REF_INSTRUCTIONS =
   "If the first run_python call produced 2 figures and the second produced 1, then N=0 and N=1 refer to the first call's figures and N=2 refers to the second call's figure. " +
   "Do not use toolCallIds in the reference — just the integer index.";
 
+const NAMESPACE_INSTRUCTIONS =
+  "The Python interpreter keeps a persistent namespace for this thread: variables, imports, and `def`/`class` definitions stay alive across every `run_python` call. " +
+  "Do NOT re-import pandas or re-load the same CSV on each call — once `df = pd.read_csv('sales.csv')` has run, just refer to `df` next time. " +
+  "Each tool result includes a `namespace` summary listing variables that were `added`, `changed`, or `removed` by that call (with type, and shape/columns/len when relevant). " +
+  "Use it as your authoritative view of what's currently defined — there is no separate inspect tool. " +
+  "Preinstalled: numpy, pandas, matplotlib (Agg backend), scipy, scikit-learn (`sklearn`), networkx (`nx`). " +
+  "If you need a clean slate, just `del` the variables you no longer want, or open a new chat thread (each thread has its own isolated namespace).";
+
 const WORKSPACE_INSTRUCTIONS =
   "You have access to a per-session virtual workspace — a flat namespace of files identified by paths like `/sales.csv`. " +
   "The `run_python` tool's working directory IS the workspace root, so `pd.read_csv('sales.csv')` and `fig.savefig('plot.png')` just work. " +
@@ -119,13 +127,17 @@ type TurnIO = {
   abortSignal: AbortSignal;
 };
 
+// Sentinel returned by `next()` when the abort signal fires before a real
+// stream event arrives. Lets the outer loop break out of an indefinite wait.
+const ABORTED = Symbol("aborted");
+
 async function* streamOneTurn(
   io: TurnIO,
   accumulated: ThreadAssistantMessagePart[],
 ): AsyncGenerator<ChatModelRunResult, TurnState> {
   const channel = new Channel<StreamEvent>();
   const queue: StreamEvent[] = [];
-  let resolveNext: ((e: StreamEvent) => void) | null = null;
+  let resolveNext: ((e: StreamEvent | typeof ABORTED) => void) | null = null;
 
   channel.onmessage = (event) => {
     if (resolveNext) {
@@ -137,11 +149,30 @@ async function* streamOneTurn(
     }
   };
 
-  const next = (): Promise<StreamEvent> =>
+  const next = (): Promise<StreamEvent | typeof ABORTED> =>
     new Promise((resolve) => {
-      if (queue.length) resolve(queue.shift()!);
-      else resolveNext = resolve;
+      if (queue.length) return resolve(queue.shift()!);
+      if (io.abortSignal.aborted) return resolve(ABORTED);
+      resolveNext = resolve;
     });
+
+  const streamId =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+  const onAbort = () => {
+    // Wake up a pending next() so the loop can exit promptly.
+    if (resolveNext) {
+      const r = resolveNext;
+      resolveNext = null;
+      r(ABORTED);
+    }
+    // Tell Rust to drop the upstream connection — without this, the Anthropic
+    // stream keeps running (and billing) until it naturally completes.
+    invoke("chat_cancel", { streamId }).catch(() => {});
+  };
+  io.abortSignal.addEventListener("abort", onAbort, { once: true });
 
   console.info(
     "[chat] invoke chat_stream:",
@@ -162,6 +193,7 @@ async function* streamOneTurn(
     messages: io.conversation,
     tools: io.tools,
     thinkingBudget: io.thinkingBudget ?? undefined,
+    streamId,
     onEvent: channel,
   }).catch((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
@@ -187,111 +219,119 @@ async function* streamOneTurn(
   // Yielding helper: emit current accumulated snapshot
   const emit = (): ChatModelRunResult => ({ content: [...accumulated] });
 
-  while (!io.abortSignal.aborted) {
-    const event = await next();
-    if (event.kind === "textDelta") {
-      if (!state.textPart) {
-        state.textPart = { type: "text", text: "" };
-        accumulated.push(state.textPart);
-        state.blocks.push({ kind: "text", text: "" });
-      }
-      state.textPart.text += event.text;
-      // Keep the BlockRecord in sync so the next-turn serialization sees
-      // the final text.
-      const last = state.blocks[state.blocks.length - 1];
-      if (last && last.kind === "text") last.text = state.textPart.text;
-      yield emit();
-    } else if (event.kind === "toolUseStart") {
-      const part: ToolCallMessagePart = {
-        type: "tool-call",
-        toolCallId: event.id,
-        toolName: event.name,
-        args: {} as never,
-        argsText: "",
-      };
-      state.toolParts.set(event.id, part);
-      state.toolOrder.push(event.id);
-      state.blocks.push({ kind: "toolUse", toolCallId: event.id });
-      accumulated.push(part);
-      yield emit();
-    } else if (event.kind === "toolUseInputDelta") {
-      const existing = state.toolParts.get(event.id);
-      if (existing) {
-        const idx = accumulated.indexOf(existing);
-        const updated: ToolCallMessagePart = {
-          ...existing,
-          argsText: existing.argsText + event.partialJson,
-        };
-        state.toolParts.set(event.id, updated);
-        if (idx >= 0) accumulated[idx] = updated;
+  try {
+    while (!io.abortSignal.aborted) {
+      const event = await next();
+      if (event === ABORTED) break;
+      if (event.kind === "textDelta") {
+        if (!state.textPart) {
+          state.textPart = { type: "text", text: "" };
+          accumulated.push(state.textPart);
+          state.blocks.push({ kind: "text", text: "" });
+        }
+        state.textPart.text += event.text;
+        // Keep the BlockRecord in sync so the next-turn serialization sees
+        // the final text.
+        const last = state.blocks[state.blocks.length - 1];
+        if (last && last.kind === "text") last.text = state.textPart.text;
         yield emit();
-      }
-    } else if (event.kind === "toolUseStop") {
-      const existing = state.toolParts.get(event.id);
-      if (existing) {
-        const idx = accumulated.indexOf(existing);
-        const args = parseArgsSafely(existing.argsText) as never;
-        const updated: ToolCallMessagePart = { ...existing, args };
-        state.toolParts.set(event.id, updated);
-        if (idx >= 0) accumulated[idx] = updated;
-        yield emit();
-      }
-    } else if (event.kind === "thinkingStart") {
-      const part: ReasoningMessagePart = { type: "reasoning", text: "" };
-      state.thinkingParts.set(event.index, part);
-      state.blocks.push({ kind: "thinking", text: "", signature: "" });
-      accumulated.push(part);
-      yield emit();
-    } else if (event.kind === "thinkingDelta") {
-      const existing = state.thinkingParts.get(event.index);
-      if (existing) {
-        const idx = accumulated.indexOf(existing);
-        const updated: ReasoningMessagePart = {
-          type: "reasoning",
-          text: existing.text + event.text,
+      } else if (event.kind === "toolUseStart") {
+        const part: ToolCallMessagePart = {
+          type: "tool-call",
+          toolCallId: event.id,
+          toolName: event.name,
+          args: {} as never,
+          argsText: "",
         };
-        state.thinkingParts.set(event.index, updated);
-        if (idx >= 0) accumulated[idx] = updated;
-        // Update the matching BlockRecord's text in-place. We can't rely on
-        // ordering across multiple thinking blocks within one turn, so scan
-        // by index — but in practice thinking blocks are at known positions
-        // in `blocks`, and we updated the most recent one.
+        state.toolParts.set(event.id, part);
+        state.toolOrder.push(event.id);
+        state.blocks.push({ kind: "toolUse", toolCallId: event.id });
+        accumulated.push(part);
+        yield emit();
+      } else if (event.kind === "toolUseInputDelta") {
+        const existing = state.toolParts.get(event.id);
+        if (existing) {
+          const idx = accumulated.indexOf(existing);
+          const updated: ToolCallMessagePart = {
+            ...existing,
+            argsText: existing.argsText + event.partialJson,
+          };
+          state.toolParts.set(event.id, updated);
+          if (idx >= 0) accumulated[idx] = updated;
+          yield emit();
+        }
+      } else if (event.kind === "toolUseStop") {
+        const existing = state.toolParts.get(event.id);
+        if (existing) {
+          const idx = accumulated.indexOf(existing);
+          const args = parseArgsSafely(existing.argsText) as never;
+          const updated: ToolCallMessagePart = { ...existing, args };
+          state.toolParts.set(event.id, updated);
+          if (idx >= 0) accumulated[idx] = updated;
+          yield emit();
+        }
+      } else if (event.kind === "thinkingStart") {
+        const part: ReasoningMessagePart = { type: "reasoning", text: "" };
+        state.thinkingParts.set(event.index, part);
+        state.blocks.push({ kind: "thinking", text: "", signature: "" });
+        accumulated.push(part);
+        yield emit();
+      } else if (event.kind === "thinkingDelta") {
+        const existing = state.thinkingParts.get(event.index);
+        if (existing) {
+          const idx = accumulated.indexOf(existing);
+          const updated: ReasoningMessagePart = {
+            type: "reasoning",
+            text: existing.text + event.text,
+          };
+          state.thinkingParts.set(event.index, updated);
+          if (idx >= 0) accumulated[idx] = updated;
+          // Update the matching BlockRecord's text in-place. We can't rely on
+          // ordering across multiple thinking blocks within one turn, so scan
+          // by index — but in practice thinking blocks are at known positions
+          // in `blocks`, and we updated the most recent one.
+          for (let i = state.blocks.length - 1; i >= 0; i--) {
+            const b = state.blocks[i]!;
+            if (b.kind === "thinking" && b.text === existing.text) {
+              b.text = updated.text;
+              break;
+            }
+          }
+          yield emit();
+        }
+      } else if (event.kind === "thinkingSignature") {
+        state.thinkingSignatures.set(event.index, event.signature);
+        // Walk back to the most recent thinking block record that's still
+        // unsigned and attach the signature.
         for (let i = state.blocks.length - 1; i >= 0; i--) {
           const b = state.blocks[i]!;
-          if (b.kind === "thinking" && b.text === existing.text) {
-            b.text = updated.text;
+          if (b.kind === "thinking" && b.signature === "") {
+            b.signature = event.signature;
             break;
           }
         }
-        yield emit();
+      } else if (event.kind === "thinkingStop") {
+        // No UI effect; signature_delta already arrived just before.
+      } else if (event.kind === "redactedThinking") {
+        state.redactedThinking.set(event.index, event.data);
+        state.blocks.push({ kind: "redactedThinking", data: event.data });
+      } else if (event.kind === "error") {
+        throw new Error(event.message);
+      } else if (event.kind === "done") {
+        state.stopReason = event.stopReason;
+        await invokePromise;
+        return state;
       }
-    } else if (event.kind === "thinkingSignature") {
-      state.thinkingSignatures.set(event.index, event.signature);
-      // Walk back to the most recent thinking block record that's still
-      // unsigned and attach the signature.
-      for (let i = state.blocks.length - 1; i >= 0; i--) {
-        const b = state.blocks[i]!;
-        if (b.kind === "thinking" && b.signature === "") {
-          b.signature = event.signature;
-          break;
-        }
-      }
-    } else if (event.kind === "thinkingStop") {
-      // No UI effect; signature_delta already arrived just before.
-    } else if (event.kind === "redactedThinking") {
-      state.redactedThinking.set(event.index, event.data);
-      state.blocks.push({ kind: "redactedThinking", data: event.data });
-    } else if (event.kind === "error") {
-      throw new Error(event.message);
-    } else if (event.kind === "done") {
-      state.stopReason = event.stopReason;
-      await invokePromise;
-      return state;
     }
-  }
 
-  await invokePromise;
-  return state;
+    // Exited because of abort. Wait for the Rust task to wind down (it gets
+    // notified via chat_cancel) so we don't leave a dangling invoke.
+    state.stopReason = "cancelled";
+    await invokePromise;
+    return state;
+  } finally {
+    io.abortSignal.removeEventListener("abort", onAbort);
+  }
 }
 
 export const tauriChatAdapter: ChatModelAdapter = {
@@ -321,6 +361,7 @@ export const tauriChatAdapter: ChatModelAdapter = {
     const system =
       [
         hasFileTools ? WORKSPACE_INSTRUCTIONS : null,
+        hasRunPython ? NAMESPACE_INSTRUCTIONS : null,
         hasRunPython ? FIGURE_REF_INSTRUCTIONS : null,
         userSystem,
       ]
@@ -359,6 +400,16 @@ export const tauriChatAdapter: ChatModelAdapter = {
         "newToolCalls=",
         state.toolOrder.length,
       );
+
+      // Cancel path takes precedence: the user clicked Stop, so don't try to
+      // execute any in-flight tool calls — just surface the cancelled status.
+      if (abortSignal.aborted || state.stopReason === "cancelled") {
+        yield {
+          content: [...accumulated],
+          status: { type: "incomplete", reason: "cancelled" },
+        };
+        return;
+      }
 
       // No tool calls this turn: done. Source of truth is whether the model
       // actually emitted tool_use blocks (stop_reason is informational and

@@ -125,7 +125,7 @@ function FigureRef({ src, alt }: { src: string; alt: string }) {
     <img
       src={dataUrl}
       alt={alt}
-      className="my-3 max-h-[600px] w-auto rounded-md border border-border"
+      className="my-3 h-auto max-h-[600px] max-w-full rounded-md border border-border"
     />
   );
 }
@@ -196,7 +196,7 @@ function WorkspaceFileImage({ src, alt }: { src: string; alt: string }) {
     <img
       src={url}
       alt={alt}
-      className="my-3 max-h-[600px] w-auto rounded-md border border-border"
+      className="my-3 h-auto max-h-[600px] max-w-full rounded-md border border-border"
     />
   );
 }
@@ -424,13 +424,15 @@ const defaultComponents = memoizeMarkdownComponents({
     />
   ),
   table: ({ className, ...props }) => (
-    <table
-      className={cn(
-        "aui-md-table my-2 w-full border-separate border-spacing-0 overflow-y-auto",
-        className,
-      )}
-      {...props}
-    />
+    <div className="my-2 max-w-full overflow-x-auto">
+      <table
+        className={cn(
+          "aui-md-table w-full border-separate border-spacing-0",
+          className,
+        )}
+        {...props}
+      />
+    </div>
   ),
   th: ({ className, ...props }) => (
     <th
@@ -502,7 +504,7 @@ const defaultComponents = memoizeMarkdownComponents({
         src={src}
         alt={alt}
         className={cn(
-          "aui-md-img my-2 max-h-[600px] w-auto rounded-md",
+          "aui-md-img my-2 h-auto max-h-[600px] max-w-full rounded-md",
           className,
         )}
         {...props}

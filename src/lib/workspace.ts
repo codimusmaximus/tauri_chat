@@ -1,9 +1,16 @@
 // In-browser workspace store: a flat namespace of files identified by
-// absolute paths under "/". Persists for the lifetime of the page (resets on
-// reload). Used both by the file CRUD tools and by run_python (whose Pyodide
-// MEMFS gets synced to/from this store around each call).
+// absolute paths under "/". Backed by `$APPDATA/workspace/` on disk via
+// `workspaceDisk.ts` — call `init()` once on app startup, then every
+// mutation here is mirrored to disk best-effort (async, fire-and-forget;
+// failures are logged but don't block the UI).
 
 import { createPatch } from "diff";
+
+import {
+  loadAllFromDisk,
+  persistFile,
+  unlinkFile,
+} from "./workspaceDisk";
 
 export type FileEntry = {
   path: string;
@@ -20,9 +27,43 @@ export type WorkspaceDiff = {
 
 const files = new Map<string, Uint8Array>();
 const subscribers = new Set<() => void>();
+let initialized = false;
+let initPromise: Promise<void> | null = null;
 
 function notify() {
   for (const cb of subscribers) cb();
+}
+
+function mirrorWrite(path: string, data: Uint8Array): void {
+  if (!initialized) return;
+  persistFile(path, data).catch((err) =>
+    console.error("[workspace] disk write failed", path, err),
+  );
+}
+
+function mirrorDelete(path: string): void {
+  if (!initialized) return;
+  unlinkFile(path).catch((err) =>
+    console.error("[workspace] disk delete failed", path, err),
+  );
+}
+
+/**
+ * Load any existing files from disk into memory. Idempotent — safe to call
+ * multiple times; subsequent calls return the in-flight (or completed)
+ * Promise. Must be awaited before any read/write happens, otherwise the
+ * initial sync from Pyodide would clobber the persisted state.
+ */
+export async function init(): Promise<void> {
+  if (initPromise) return initPromise;
+  initPromise = (async () => {
+    const disk = await loadAllFromDisk();
+    files.clear();
+    for (const [k, v] of disk) files.set(k, v);
+    initialized = true;
+    notify();
+  })();
+  return initPromise;
 }
 
 export function subscribe(cb: () => void): () => void {
@@ -115,6 +156,7 @@ export function writeFile(
   const data =
     typeof content === "string" ? new TextEncoder().encode(content) : content;
   files.set(norm, data);
+  mirrorWrite(norm, data);
   notify();
   return { path: norm, size: data.byteLength };
 }
@@ -141,6 +183,7 @@ export function readFile(path: string, opts: ReadOptions = {}): string {
 export function deleteFile(path: string): { path: string } {
   const norm = normalizePath(path);
   if (!files.delete(norm)) throw new Error(`No such file: ${norm}`);
+  mirrorDelete(norm);
   notify();
   return { path: norm };
 }
@@ -211,7 +254,9 @@ export function updateFileRegex(
     // (which disables String.prototype.replace's automatic substitution).
     return expandReplacement(replacement, args);
   });
-  files.set(norm, new TextEncoder().encode(next));
+  const nextBytes = new TextEncoder().encode(next);
+  files.set(norm, nextBytes);
+  mirrorWrite(norm, nextBytes);
   notify();
   return {
     path: norm,
@@ -272,7 +317,9 @@ export function updateFileLines(
     ...replLines,
     ...lines.slice(endLine),
   ].join("\n");
-  files.set(norm, new TextEncoder().encode(next));
+  const nextBytes = new TextEncoder().encode(next);
+  files.set(norm, nextBytes);
+  mirrorWrite(norm, nextBytes);
   notify();
   return {
     path: norm,
@@ -326,8 +373,18 @@ export function getAll(): Map<string, Uint8Array> {
 }
 
 export function setAll(entries: Map<string, Uint8Array>): void {
+  // Compute the per-file diff before replacing so we mirror only what
+  // actually changed to disk — Python rounds-trip the entire workspace map
+  // through here on every run_python call, but typically only touches a few
+  // files.
+  const before = snapshot();
   files.clear();
   for (const [k, v] of entries) files.set(k, v);
+  const after = snapshot();
+  const d = diffSnapshot(before, after);
+  for (const p of d.added) mirrorWrite(p, files.get(p)!);
+  for (const p of d.modified) mirrorWrite(p, files.get(p)!);
+  for (const p of d.removed) mirrorDelete(p);
   notify();
 }
 
@@ -385,4 +442,12 @@ export function totalBytes(): number {
   let total = 0;
   for (const data of files.values()) total += data.byteLength;
   return total;
+}
+
+/** Reset module-level singleton state. Tests only — never call from app code. */
+export function _resetForTests(): void {
+  files.clear();
+  initialized = false;
+  initPromise = null;
+  subscribers.clear();
 }

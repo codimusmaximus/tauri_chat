@@ -13,6 +13,35 @@
     {
       "identifier": "fs:allow-write-file",
       "allow": [{ "path": "**" }]
+    },
+    {
+      "identifier": "fs:allow-read-file",
+      "allow": [{ "path": "$APPDATA/workspace/**" }]
+    },
+    {
+      "identifier": "fs:allow-read-dir",
+      "allow": [
+        { "path": "$APPDATA/workspace" },
+        { "path": "$APPDATA/workspace/**" }
+      ]
+    },
+    {
+      "identifier": "fs:allow-mkdir",
+      "allow": [
+        { "path": "$APPDATA/workspace" },
+        { "path": "$APPDATA/workspace/**" }
+      ]
+    },
+    {
+      "identifier": "fs:allow-remove",
+      "allow": [{ "path": "$APPDATA/workspace/**" }]
+    },
+    {
+      "identifier": "fs:allow-exists",
+      "allow": [
+        { "path": "$APPDATA/workspace" },
+        { "path": "$APPDATA/workspace/**" }
+      ]
     }
   ]
 }

@@ -12,7 +12,13 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { runPython, type FileChange, type PythonRunResult } from "@/lib/pyodide";
+import {
+  runPython,
+  type FileChange,
+  type NamespaceVar,
+  type PythonRunResult,
+} from "@/lib/pyodide";
+import { getCurrentThreadId } from "@/lib/thinking";
 import * as ws from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +37,7 @@ const PARAMETERS = {
   additionalProperties: false,
 } as const;
 
-const DESCRIPTION = `Execute Python in a sandboxed Pyodide (browser WebAssembly) runtime. Each call is isolated. Preinstalled: numpy, pandas, matplotlib (Agg backend, plt.show() not needed). Output: anything printed to stdout/stderr plus a list of base64 PNG figures. Use this to analyze user-provided CSV/text data and to make plots.`;
+const DESCRIPTION = `Execute Python in a sandboxed Pyodide (browser WebAssembly) runtime. The interpreter keeps a persistent per-thread namespace, so variables/imports/defs survive across calls — don't re-import or re-load data you've already set up. Preinstalled: numpy, pandas, matplotlib (Agg backend, plt.show() not needed), scipy, scikit-learn, networkx. Output: anything printed to stdout/stderr, a list of base64 PNG figures, and a namespace summary listing variables added/changed/removed by this call.`;
 
 export const RunPythonTool = makeAssistantTool<Args, PythonRunResult>({
   type: "frontend",
@@ -48,11 +54,17 @@ export const RunPythonTool = makeAssistantTool<Args, PythonRunResult>({
     }
     console.info("[run_python] execute, code len=", code.length);
     try {
-      const result = await runPython(code, ctx?.abortSignal);
+      // Per-thread namespace so vars/imports/defs persist across calls in
+      // the same chat. `getCurrentThreadId()` returns null before any thread
+      // is active; pyodide falls back to a default key in that case.
+      const threadId = getCurrentThreadId();
+      const result = await runPython(code, ctx?.abortSignal, threadId);
       console.info("[run_python] result", {
         stdoutLen: result.stdout.length,
         stderrLen: result.stderr.length,
         figures: result.figures.length,
+        nsAdded: result.namespace.added.length,
+        nsChanged: result.namespace.changed.length,
       });
       return result;
     } catch (err) {
@@ -172,11 +184,17 @@ function RunPythonResult({ result }: { result: PythonRunResult }) {
     (result.files.added.length > 0 ||
       result.files.modified.length > 0 ||
       result.files.removed.length > 0);
+  const nsChanged =
+    result.namespace &&
+    (result.namespace.added.length > 0 ||
+      result.namespace.changed.length > 0 ||
+      result.namespace.removed.length > 0);
   const isEmpty =
     !result.stdout &&
     !result.stderr &&
     result.figures.length === 0 &&
-    !filesChanged;
+    !filesChanged &&
+    !nsChanged;
   return (
     <div className="border-t">
       {isEmpty && (
@@ -198,8 +216,67 @@ function RunPythonResult({ result }: { result: PythonRunResult }) {
         <Figure key={i} b64={b64} index={i} />
       ))}
       {filesChanged && <FileChanges files={result.files} />}
+      {nsChanged && <NamespaceChanges ns={result.namespace} />}
     </div>
   );
+}
+
+function NamespaceChanges({ ns }: { ns: PythonRunResult["namespace"] }) {
+  return (
+    <div className="flex flex-col gap-1 border-t bg-muted/10 px-3 py-2">
+      {ns.added.map((v) => (
+        <VarLine key={`a-${v.name}`} v={v} kind="added" />
+      ))}
+      {ns.changed.map((v) => (
+        <VarLine key={`c-${v.name}`} v={v} kind="changed" />
+      ))}
+      {ns.removed.map((name) => (
+        <div
+          key={`r-${name}`}
+          className="flex items-center gap-2 text-xs text-muted-foreground"
+        >
+          <span className="font-mono line-through">{name}</span>
+          <span className="text-[10px] uppercase tracking-wide">removed</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function VarLine({
+  v,
+  kind,
+}: {
+  v: NamespaceVar;
+  kind: "added" | "changed";
+}) {
+  const detail = describeVar(v);
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="font-mono">{v.name}</span>
+      <span className="text-muted-foreground">{v.type}</span>
+      {detail && (
+        <span className="text-muted-foreground truncate">{detail}</span>
+      )}
+      <span
+        className={cn(
+          "ml-auto text-[10px] uppercase tracking-wide",
+          kind === "added" ? "text-emerald-500" : "text-amber-500",
+        )}
+      >
+        {kind}
+      </span>
+    </div>
+  );
+}
+
+function describeVar(v: NamespaceVar): string | null {
+  const parts: string[] = [];
+  if (v.shape) parts.push(`shape=${JSON.stringify(v.shape)}`);
+  if (v.columns) parts.push(`cols=${JSON.stringify(v.columns)}`);
+  if (v.dtype) parts.push(`dtype=${v.dtype}`);
+  if (typeof v.len === "number") parts.push(`len=${v.len}`);
+  return parts.length ? parts.join(" ") : null;
 }
 
 function FileChanges({ files }: { files: PythonRunResult["files"] }) {
@@ -271,7 +348,7 @@ function Figure({ b64, index }: { b64: string; index: number }) {
       <img
         src={src}
         alt={`Figure ${index + 1}`}
-        className="max-h-[500px] w-auto rounded-md"
+        className="h-auto max-h-[500px] max-w-full rounded-md"
       />
     </div>
   );

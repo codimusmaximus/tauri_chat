@@ -198,7 +198,7 @@ function ToolFallbackArgs({
       className={cn("aui-tool-fallback-args px-4", className)}
       {...props}
     >
-      <pre className="aui-tool-fallback-args-value whitespace-pre-wrap">
+      <pre className="aui-tool-fallback-args-value whitespace-pre-wrap break-words">
         {argsText}
       </pre>
     </div>
@@ -224,7 +224,7 @@ function ToolFallbackResult({
       {...props}
     >
       <p className="aui-tool-fallback-result-header font-semibold">Result:</p>
-      <pre className="aui-tool-fallback-result-content whitespace-pre-wrap">
+      <pre className="aui-tool-fallback-result-content whitespace-pre-wrap break-words">
         {typeof result === "string" ? result : JSON.stringify(result, null, 2)}
       </pre>
     </div>

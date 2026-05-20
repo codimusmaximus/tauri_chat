@@ -26,6 +26,12 @@ export function setCurrentThreadId(id: string | null): void {
   notify();
 }
 
+/** Read-only accessor used by other modules (e.g. run_python namespace
+ * keying). Returns `null` when no thread is active. */
+export function getCurrentThreadId(): string | null {
+  return currentThreadId;
+}
+
 export function getThreadOverride(): Budget | undefined {
   if (!currentThreadId) return undefined;
   return overrides.get(currentThreadId);

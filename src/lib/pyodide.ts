@@ -59,8 +59,18 @@ export function getPyodide(): Promise<PyodideAPI> {
       const pyodide = (await mod.loadPyodide({
         indexURL: PYODIDE_CDN,
       })) as PyodideAPI;
-      setStatus({ state: "loading", stage: "loading numpy, pandas, matplotlib…" });
-      await pyodide.loadPackage(["numpy", "pandas", "matplotlib"]);
+      setStatus({
+        state: "loading",
+        stage: "loading numpy, pandas, matplotlib, scipy, scikit-learn, networkx…",
+      });
+      await pyodide.loadPackage([
+        "numpy",
+        "pandas",
+        "matplotlib",
+        "scipy",
+        "scikit-learn",
+        "networkx",
+      ]);
       await pyodide.runPythonAsync(`
 import matplotlib
 matplotlib.use("Agg")
@@ -149,9 +159,53 @@ export async function syncWorkspaceToPyodide(
   writeWorkspaceToFS(pyodide.FS, entries);
 }
 
+// User code runs inside a per-thread dict held in pyodide globals
+// (_NAMESPACES[thread_id]), so variables, imports, and defined functions
+// persist across run_python calls within the same thread. The template
+// snapshots variable ids before/after and reports added/changed/removed so
+// the LLM sees the new namespace state without having to inspect manually.
+//
+// Helpers themselves live in pyodide.globals (not in the user dict), so they
+// don't pollute the user namespace.
 const RUN_TEMPLATE = `
-import sys, io, ast, base64, json, traceback
+import sys, io, ast, base64, json, traceback, types
 import matplotlib.pyplot as plt
+
+try:
+    _NAMESPACES
+except NameError:
+    _NAMESPACES = {}
+
+_ns = _NAMESPACES.setdefault(__thread_id__, {'__name__': '__main__'})
+
+def _ns_snapshot(ns):
+    out = {}
+    for k, v in ns.items():
+        if k.startswith('__'):
+            continue
+        if isinstance(v, types.ModuleType):
+            continue
+        out[k] = id(v)
+    return out
+
+def _ns_describe(v):
+    t = type(v).__name__
+    extras = {}
+    try:
+        if hasattr(v, 'shape') and hasattr(v, 'columns'):
+            extras['shape'] = list(v.shape)
+            extras['columns'] = list(v.columns)[:8]
+        elif hasattr(v, 'shape'):
+            extras['shape'] = list(v.shape)
+            if hasattr(v, 'dtype'):
+                extras['dtype'] = str(v.dtype)
+        elif isinstance(v, (list, tuple, set, dict, str, bytes)):
+            extras['len'] = len(v)
+    except Exception:
+        pass
+    return {'type': t, **extras}
+
+_before = _ns_snapshot(_ns)
 
 _stdout = io.StringIO()
 _stderr = io.StringIO()
@@ -160,17 +214,15 @@ _old_stderr = sys.stderr
 sys.stdout = _stdout
 sys.stderr = _stderr
 
-_globals = {'__name__': '__main__'}
-
 try:
     _tree = ast.parse(__user_code__, mode='exec')
     _last_expr = None
     if _tree.body and isinstance(_tree.body[-1], ast.Expr):
         _last_expr = _tree.body.pop().value
     if _tree.body:
-        exec(compile(ast.Module(body=_tree.body, type_ignores=[]), '<user>', 'exec'), _globals)
+        exec(compile(ast.Module(body=_tree.body, type_ignores=[]), '<user>', 'exec'), _ns)
     if _last_expr is not None:
-        _val = eval(compile(ast.Expression(body=_last_expr), '<user>', 'eval'), _globals)
+        _val = eval(compile(ast.Expression(body=_last_expr), '<user>', 'eval'), _ns)
         if _val is not None:
             print(repr(_val))
 except Exception:
@@ -178,6 +230,19 @@ except Exception:
 finally:
     sys.stdout = _old_stdout
     sys.stderr = _old_stderr
+
+_after = _ns_snapshot(_ns)
+_added = []
+_changed = []
+_removed = []
+for k, _id in _after.items():
+    if k not in _before:
+        _added.append({'name': k, **_ns_describe(_ns[k])})
+    elif _before[k] != _id:
+        _changed.append({'name': k, **_ns_describe(_ns[k])})
+for k in _before:
+    if k not in _after:
+        _removed.append(k)
 
 _figures = []
 for _num in plt.get_fignums():
@@ -191,10 +256,31 @@ json.dumps({
     'stdout': _stdout.getvalue(),
     'stderr': _stderr.getvalue(),
     'figures': _figures,
+    'namespace': {
+        'added': _added,
+        'changed': _changed,
+        'removed': _removed,
+    },
 })
 `;
 
+const RESET_TEMPLATE = `
+try:
+    _NAMESPACES.pop(__thread_id__, None)
+except NameError:
+    pass
+`;
+
 export type FileChange = { path: string; size: number; mimeType: string };
+
+export type NamespaceVar = {
+  name: string;
+  type: string;
+  shape?: number[];
+  columns?: string[];
+  dtype?: string;
+  len?: number;
+};
 
 export type PythonRunResult = {
   stdout: string;
@@ -205,13 +291,29 @@ export type PythonRunResult = {
     modified: FileChange[];
     removed: string[];
   };
+  namespace: {
+    added: NamespaceVar[];
+    changed: NamespaceVar[];
+    removed: string[];
+  };
 };
 
 import * as ws from "./workspace";
 
+// Default namespace key when no thread context is set (e.g. before the first
+// thread is created). Real threads use their stable id from threadListItem.id.
+const DEFAULT_THREAD_NS = "__default__";
+
+export async function resetPythonNamespace(threadId: string | null): Promise<void> {
+  const pyodide = await getPyodide();
+  pyodide.globals.set("__thread_id__", threadId ?? DEFAULT_THREAD_NS);
+  await pyodide.runPythonAsync(RESET_TEMPLATE);
+}
+
 export async function runPython(
   code: string,
   signal?: AbortSignal,
+  threadId?: string | null,
 ): Promise<PythonRunResult> {
   const pyodide = await getPyodide();
   if (signal?.aborted) throw new DOMException("aborted", "AbortError");
@@ -222,6 +324,7 @@ export async function runPython(
   await syncWorkspaceToPyodide(ws.getAll());
 
   pyodide.globals.set("__user_code__", code);
+  pyodide.globals.set("__thread_id__", threadId ?? DEFAULT_THREAD_NS);
   const run = pyodide.runPythonAsync(RUN_TEMPLATE);
 
   let jsonString: string;

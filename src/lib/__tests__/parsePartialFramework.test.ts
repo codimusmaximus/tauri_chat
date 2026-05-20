@@ -6,13 +6,13 @@ import {
 
 describe("assistant-stream parsePartialJsonObject", () => {
   it("decodes a complete string field", () => {
-    const args = parsePartialJsonObject('{"code":"hello"}') as { code: string };
+    const args = parsePartialJsonObject('{"code":"hello"}') as unknown as { code: string };
     expect(args.code).toBe("hello");
     expect(getPartialJsonObjectFieldState(args, ["code"])).toBe("complete");
   });
 
   it("decodes a partial mid-string value as a prefix", () => {
-    const args = parsePartialJsonObject('{"code":"hel') as { code: string };
+    const args = parsePartialJsonObject('{"code":"hel') as unknown as { code: string };
     expect(args.code).toBe("hel");
     expect(getPartialJsonObjectFieldState(args, ["code"])).toBe("partial");
   });

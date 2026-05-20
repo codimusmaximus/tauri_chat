@@ -10,10 +10,11 @@ import {
 } from "@assistant-ui/react-markdown";
 import { useAuiState } from "@assistant-ui/react";
 import remarkGfm from "remark-gfm";
-import { type FC, memo, useState } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { type FC, memo, useEffect, useMemo, useState } from "react";
+import { CheckIcon, CopyIcon, Download } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
+import * as ws from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
 const MarkdownTextImpl = () => {
@@ -137,6 +138,133 @@ function MissingFigure({ label }: { label: string }) {
   );
 }
 
+// --- Workspace file references --------------------------------------------
+//
+//   ![chart](attachment://file/plot.png)         → inline image
+//   [Download sales.csv](attachment://file/sales.csv)  → download link
+//
+
+const FILE_REF = /^attachment:\/\/file\/(.+)$/;
+
+function parseFileRef(src: string): string | undefined {
+  const m = src.match(FILE_REF);
+  if (!m) return undefined;
+  try {
+    // Drop any query/fragment; decode in case the model URL-encoded the path.
+    const raw = m[1]!.split("#")[0]!.split("?")[0]!;
+    return decodeURIComponent(raw);
+  } catch {
+    return m[1];
+  }
+}
+
+function useWorkspaceFileUrl(path: string | undefined): string | undefined {
+  // Recompute when the workspace mutates so newly-created files become
+  // available without needing the message to re-render for other reasons.
+  const [tick, setTick] = useState(0);
+  useEffect(() => ws.subscribe(() => setTick((t) => t + 1)), []);
+  void tick;
+
+  const url = useMemo(() => {
+    if (!path) return undefined;
+    const bytes = ws.getBytes(path);
+    if (!bytes) return undefined;
+    const blob = new Blob([bytes], { type: ws.inferMime(path) });
+    return URL.createObjectURL(blob);
+  }, [path, tick]);
+
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url],
+  );
+
+  return url;
+}
+
+function WorkspaceFileImage({ src, alt }: { src: string; alt: string }) {
+  const path = parseFileRef(src);
+  const url = useWorkspaceFileUrl(path);
+  if (!path) {
+    return <MissingFile label={src} />;
+  }
+  if (!url) {
+    return <MissingFile label={path} />;
+  }
+  return (
+    <img
+      src={url}
+      alt={alt}
+      className="my-3 max-h-[600px] w-auto rounded-md border border-border"
+    />
+  );
+}
+
+function WorkspaceFileLink({
+  src,
+  children,
+}: {
+  src: string;
+  children: React.ReactNode;
+}) {
+  // Note: we deliberately don't pre-render an <a download> with a blob URL.
+  // Tauri's webview intercepts blob navigations and the file never saves;
+  // building the anchor on click works reliably. Subscribing keeps us in
+  // sync with workspace changes so the button stays accurate.
+  const [tick, setTick] = useState(0);
+  useEffect(() => ws.subscribe(() => setTick((t) => t + 1)), []);
+  void tick;
+
+  const path = parseFileRef(src);
+  const exists = !!(path && ws.exists(path));
+  const name = path?.split("/").pop() ?? "download";
+
+  if (!path || !exists) {
+    return <MissingFile label={path ?? src} inline />;
+  }
+
+  const onClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    try {
+      await ws.saveFileAs(path);
+    } catch (err) {
+      console.error("[workspace-link] save failed", err);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 align-baseline text-sm font-medium text-foreground hover:bg-muted"
+    >
+      <Download className="size-3.5" />
+      <span>{children}</span>
+      <span className="text-xs text-muted-foreground">({name})</span>
+    </button>
+  );
+}
+
+function MissingFile({
+  label,
+  inline,
+}: {
+  label: string;
+  inline?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        "rounded-md border border-dashed border-destructive/40 px-2 py-1 text-xs text-destructive",
+        inline ? "inline-block" : "block",
+      )}
+    >
+      missing file: {label}
+    </span>
+  );
+}
+
 const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
   const { isCopied, copyToClipboard } = useCopyToClipboard();
   const onCopy = () => {
@@ -245,15 +373,23 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  a: ({ className, ...props }) => (
-    <a
-      className={cn(
-        "aui-md-a text-primary underline underline-offset-2 hover:text-primary/80",
-        className,
-      )}
-      {...props}
-    />
-  ),
+  a: function Anchor({ className, href, children, ...props }) {
+    if (typeof href === "string" && FILE_REF.test(href)) {
+      return <WorkspaceFileLink src={href}>{children}</WorkspaceFileLink>;
+    }
+    return (
+      <a
+        href={href}
+        className={cn(
+          "aui-md-a text-primary underline underline-offset-2 hover:text-primary/80",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </a>
+    );
+  },
   blockquote: ({ className, ...props }) => (
     <blockquote
       className={cn(
@@ -357,6 +493,9 @@ const defaultComponents = memoizeMarkdownComponents({
   img: function Img({ src, alt, className, ...props }) {
     if (typeof src === "string" && FIGURE_REF.test(src)) {
       return <FigureRef src={src} alt={alt ?? ""} />;
+    }
+    if (typeof src === "string" && FILE_REF.test(src)) {
+      return <WorkspaceFileImage src={src} alt={alt ?? ""} />;
     }
     return (
       <img

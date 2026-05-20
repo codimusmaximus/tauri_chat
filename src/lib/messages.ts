@@ -1,4 +1,5 @@
 import type {
+  CompleteAttachment,
   ThreadAssistantMessagePart,
   ThreadMessage,
   ThreadUserMessagePart,
@@ -18,11 +19,22 @@ export type RustMessage = { role: "user" | "assistant"; content: ContentBlock[] 
 
 export function userContent(
   parts: readonly ThreadUserMessagePart[],
+  attachments?: readonly CompleteAttachment[],
 ): ContentBlock[] {
-  const text = parts
-    .map((p) => (p.type === "text" ? p.text : ""))
-    .filter(Boolean)
-    .join("");
+  const pieces: string[] = [];
+
+  // Attachments first so the model sees the upload context before the
+  // composer message ("Uploaded foo.csv. summarise it.").
+  for (const att of attachments ?? []) {
+    for (const part of att.content ?? []) {
+      if (part.type === "text" && part.text) pieces.push(part.text);
+    }
+  }
+  for (const p of parts) {
+    if (p.type === "text" && p.text) pieces.push(p.text);
+  }
+
+  const text = pieces.join("\n\n");
   return text ? [{ type: "text", text }] : [];
 }
 
@@ -110,7 +122,7 @@ export function toRustMessages(
   const out: RustMessage[] = [];
   for (const m of messages) {
     if (m.role === "user") {
-      const content = userContent(m.content);
+      const content = userContent(m.content, m.attachments);
       if (content.length) out.push({ role: "user", content });
     } else if (m.role === "assistant") {
       out.push(...splitAssistantParts(m.content));

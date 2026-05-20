@@ -15,6 +15,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { RunPythonTool, RunPythonToolUI } from "@/tools/runPython";
+import { FILE_TOOLS } from "@/tools/files";
 import "./App.css";
 
 function useSystemDarkMode() {
@@ -47,6 +48,9 @@ export default function App() {
     <AssistantRuntimeProvider runtime={runtime}>
       <RunPythonTool />
       <RunPythonToolUI />
+      {FILE_TOOLS.map((Tool, i) => (
+        <Tool key={i} />
+      ))}
       <TooltipProvider>
         <div className="flex h-dvh overflow-hidden bg-background text-foreground">
           <aside className="flex h-full w-[260px] shrink-0 flex-col border-r bg-card/40">

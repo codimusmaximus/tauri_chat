@@ -1,7 +1,25 @@
 const PYODIDE_VERSION = "0.29.4";
 const PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
+const WORKSPACE_DIR = "/workspace";
+
+type PyodideFS = {
+  mkdir: (path: string) => void;
+  mkdirTree: (path: string) => void;
+  writeFile: (path: string, data: Uint8Array | string) => void;
+  readFile: (path: string, opts?: { encoding?: "binary" | "utf8" }) => Uint8Array | string;
+  readdir: (path: string) => string[];
+  stat: (path: string) => { size: number; mode: number; mtime: Date };
+  unlink: (path: string) => void;
+  rmdir: (path: string) => void;
+  isDir: (mode: number) => boolean;
+  isFile: (mode: number) => boolean;
+  analyzePath: (path: string) => { exists: boolean };
+  chdir: (path: string) => void;
+};
+
 type PyodideAPI = {
+  FS: PyodideFS;
   loadPackage: (names: string[]) => Promise<void>;
   globals: { set: (k: string, v: unknown) => void };
   runPythonAsync: (code: string) => Promise<unknown>;
@@ -47,6 +65,12 @@ export function getPyodide(): Promise<PyodideAPI> {
 import matplotlib
 matplotlib.use("Agg")
 `);
+      // Ensure /workspace exists and that python's cwd points at it so
+      // tools using bare names (e.g. "sales.csv") just work.
+      if (!pyodide.FS.analyzePath(WORKSPACE_DIR).exists) {
+        pyodide.FS.mkdir(WORKSPACE_DIR);
+      }
+      pyodide.FS.chdir(WORKSPACE_DIR);
       setStatus({ state: "ready" });
       return pyodide;
     })().catch((err) => {
@@ -57,6 +81,72 @@ matplotlib.use("Agg")
     });
   }
   return pyodidePromise;
+}
+
+// Walk the MEMFS subtree rooted at /workspace and collect every file. Returns
+// paths normalised to the workspace-relative form ("/uploads/x.csv"), matching
+// how src/lib/workspace.ts stores them.
+function readWorkspaceFromFS(FS: PyodideFS): Map<string, Uint8Array> {
+  const out = new Map<string, Uint8Array>();
+  const walk = (dir: string) => {
+    if (!FS.analyzePath(dir).exists) return;
+    for (const entry of FS.readdir(dir)) {
+      if (entry === "." || entry === "..") continue;
+      const abs = dir === "/" ? `/${entry}` : `${dir}/${entry}`;
+      const st = FS.stat(abs);
+      if (FS.isDir(st.mode)) {
+        walk(abs);
+      } else if (FS.isFile(st.mode)) {
+        const data = FS.readFile(abs, { encoding: "binary" }) as Uint8Array;
+        const wsPath = abs.startsWith(WORKSPACE_DIR)
+          ? abs.slice(WORKSPACE_DIR.length) || "/"
+          : abs;
+        out.set(wsPath, data);
+      }
+    }
+  };
+  walk(WORKSPACE_DIR);
+  return out;
+}
+
+function writeWorkspaceToFS(FS: PyodideFS, entries: Map<string, Uint8Array>) {
+  // Clear existing /workspace contents (depth-first), then repopulate.
+  const wipe = (dir: string) => {
+    if (!FS.analyzePath(dir).exists) return;
+    for (const entry of FS.readdir(dir)) {
+      if (entry === "." || entry === "..") continue;
+      const abs = `${dir}/${entry}`;
+      const st = FS.stat(abs);
+      if (FS.isDir(st.mode)) {
+        wipe(abs);
+        FS.rmdir(abs);
+      } else {
+        FS.unlink(abs);
+      }
+    }
+  };
+  wipe(WORKSPACE_DIR);
+  for (const [wsPath, data] of entries) {
+    const abs = `${WORKSPACE_DIR}${wsPath.startsWith("/") ? wsPath : `/${wsPath}`}`;
+    const slash = abs.lastIndexOf("/");
+    const parent = abs.slice(0, slash);
+    if (parent && parent !== WORKSPACE_DIR) {
+      FS.mkdirTree(parent);
+    }
+    FS.writeFile(abs, data);
+  }
+}
+
+export async function syncWorkspaceFromPyodide(): Promise<Map<string, Uint8Array>> {
+  const pyodide = await getPyodide();
+  return readWorkspaceFromFS(pyodide.FS);
+}
+
+export async function syncWorkspaceToPyodide(
+  entries: Map<string, Uint8Array>,
+): Promise<void> {
+  const pyodide = await getPyodide();
+  writeWorkspaceToFS(pyodide.FS, entries);
 }
 
 const RUN_TEMPLATE = `
@@ -104,11 +194,20 @@ json.dumps({
 })
 `;
 
+export type FileChange = { path: string; size: number; mimeType: string };
+
 export type PythonRunResult = {
   stdout: string;
   stderr: string;
   figures: string[];
+  files: {
+    added: FileChange[];
+    modified: FileChange[];
+    removed: string[];
+  };
 };
+
+import * as ws from "./workspace";
 
 export async function runPython(
   code: string,
@@ -116,27 +215,50 @@ export async function runPython(
 ): Promise<PythonRunResult> {
   const pyodide = await getPyodide();
   if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-  pyodide.globals.set("__user_code__", code);
 
-  // Pyodide can't be preemptively interrupted from JS without SharedArrayBuffer
-  // interrupt-buffer setup, so we race the run against the abort signal. The
-  // Python code keeps running in the background but its result is ignored.
+  // Snapshot the workspace, push it into Pyodide's MEMFS so `os.listdir(".")`,
+  // `open("sales.csv")`, etc. see the same files the user / file tools see.
+  const beforeSnap = ws.snapshot();
+  await syncWorkspaceToPyodide(ws.getAll());
+
+  pyodide.globals.set("__user_code__", code);
   const run = pyodide.runPythonAsync(RUN_TEMPLATE);
+
+  let jsonString: string;
   if (!signal) {
-    const jsonString = (await run) as string;
-    return JSON.parse(jsonString) as PythonRunResult;
+    jsonString = (await run) as string;
+  } else {
+    const aborted = new Promise<never>((_, reject) => {
+      const onAbort = () => reject(new DOMException("aborted", "AbortError"));
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    jsonString = (await Promise.race([run, aborted])) as string;
   }
 
-  const aborted = new Promise<never>((_, reject) => {
-    const onAbort = () =>
-      reject(new DOMException("aborted", "AbortError"));
-    if (signal.aborted) {
-      onAbort();
-      return;
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
+  // Pull MEMFS state back into the workspace, then diff against the pre-run
+  // snapshot to discover what Python created or changed.
+  const after = await syncWorkspaceFromPyodide();
+  ws.setAll(after);
+  const afterSnap = ws.snapshot();
+  const diff = ws.diffSnapshot(beforeSnap, afterSnap);
+
+  const toEntry = (path: string): FileChange => ({
+    path,
+    size: ws.getBytes(path)?.byteLength ?? 0,
+    mimeType: ws.inferMime(path),
   });
 
-  const jsonString = (await Promise.race([run, aborted])) as string;
-  return JSON.parse(jsonString) as PythonRunResult;
+  const parsed = JSON.parse(jsonString) as Omit<PythonRunResult, "files">;
+  return {
+    ...parsed,
+    files: {
+      added: diff.added.map(toEntry),
+      modified: diff.modified.map(toEntry),
+      removed: diff.removed,
+    },
+  };
 }

@@ -4,6 +4,8 @@ import type {
   PendingAttachment,
 } from "@assistant-ui/react";
 
+import * as ws from "./workspace";
+
 const TEXT_EXTENSIONS = [
   ".txt", ".md", ".markdown", ".mdx",
   ".json", ".jsonl", ".jsonc",
@@ -17,13 +19,19 @@ const TEXT_EXTENSIONS = [
   ".log", ".diff", ".patch", ".gitignore",
 ];
 
-const readAsText = (file: File) =>
-  new Promise<string>((resolve, reject) => {
+const readAsArrayBuffer = (file: File) =>
+  new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
     reader.onerror = () => reject(reader.error);
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   });
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export class TextFileAttachmentAdapter implements AttachmentAdapter {
   public accept = [
@@ -47,18 +55,29 @@ export class TextFileAttachmentAdapter implements AttachmentAdapter {
   }
 
   public async send(attachment: PendingAttachment): Promise<CompleteAttachment> {
-    const text = await readAsText(attachment.file);
+    const buf = await readAsArrayBuffer(attachment.file);
+    const bytes = new Uint8Array(buf);
+    // Land in the workspace so file tools and run_python can use it.
+    const { path, size } = ws.writeFile(attachment.name, bytes);
     return {
       ...attachment,
       status: { type: "complete" },
       content: [
         {
           type: "text",
-          text: `<attachment name="${attachment.name}">\n${text}\n</attachment>`,
+          text:
+            `[Uploaded \`${path}\` (${formatBytes(size)})]\n` +
+            `Use the \`read_file\`, \`list_files\`, or \`run_python\` tools to inspect or process it.`,
         },
       ],
     };
   }
 
-  public async remove(): Promise<void> {}
+  public async remove(attachment: { name: string }): Promise<void> {
+    try {
+      if (ws.exists(attachment.name)) ws.deleteFile(attachment.name);
+    } catch {
+      // best-effort cleanup
+    }
+  }
 }

@@ -26,6 +26,23 @@ const FIGURE_REF_INSTRUCTIONS =
   "If the first run_python call produced 2 figures and the second produced 1, then N=0 and N=1 refer to the first call's figures and N=2 refers to the second call's figure. " +
   "Do not use toolCallIds in the reference — just the integer index.";
 
+const WORKSPACE_INSTRUCTIONS =
+  "You have access to a per-session virtual workspace — a flat namespace of files identified by paths like `/sales.csv`. " +
+  "The `run_python` tool's working directory IS the workspace root, so `pd.read_csv('sales.csv')` and `fig.savefig('plot.png')` just work. " +
+  "Uploaded user files land in the workspace at the path shown in the upload notification.\n\n" +
+  "File CRUD tools (use these for small/quick operations; use run_python for anything computational):\n" +
+  "  • `list_files()` — show everything in the workspace with sizes and mime types. Call this first to see what's available.\n" +
+  "  • `read_file({ path, start_line?, end_line? })` — read text. start_line/end_line are 1-based inclusive; use them for huge files to avoid blowing context.\n" +
+  "  • `write_file({ path, content })` — create or overwrite a text file.\n" +
+  "  • `delete_file({ path })` — remove a file.\n" +
+  "  • `update_file_regex({ path, pattern, replacement, flags? })` — JS regex substitution (supports $1, $&, $<name>). Default flags 'g'.\n" +
+  "  • `update_file_lines({ path, start_line, end_line, replacement })` — replace lines [start_line..end_line] (1-based inclusive) with replacement text.\n\n" +
+  "After every run_python call you'll see which files were added / modified / removed.\n\n" +
+  "To surface workspace files to the user in your reply, embed them in markdown:\n" +
+  "  • `[Download sales.csv](attachment://file/sales.csv)` — renders as a download button\n" +
+  "  • `![chart](attachment://file/plot.png)` — renders the image inline\n" +
+  "Use forward-slash paths matching what `list_files` returns. Prefer descriptive link text.";
+
 type StreamEvent =
   | { kind: "textDelta"; text: string }
   | { kind: "toolUseStart"; id: string; name: string }
@@ -213,9 +230,15 @@ export const tauriChatAdapter: ChatModelAdapter = {
       extractSystem(messages) ||
       context.system ||
       "";
-    const hasRunPython = !!tools?.some((t) => t.name === "run_python");
+    const toolNames = new Set(tools?.map((t) => t.name) ?? []);
+    const hasRunPython = toolNames.has("run_python");
+    const hasFileTools = toolNames.has("list_files");
     const system =
-      [hasRunPython ? FIGURE_REF_INSTRUCTIONS : null, userSystem]
+      [
+        hasFileTools ? WORKSPACE_INSTRUCTIONS : null,
+        hasRunPython ? FIGURE_REF_INSTRUCTIONS : null,
+        userSystem,
+      ]
         .filter(Boolean)
         .join("\n\n") || undefined;
 

@@ -3,9 +3,17 @@ import {
   makeAssistantTool,
   makeAssistantToolUI,
 } from "@assistant-ui/react";
-import { ChevronDown, ChevronRight, TerminalSquare } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileText,
+  TerminalSquare,
+  Trash2,
+} from "lucide-react";
 
-import { runPython, type PythonRunResult } from "@/lib/pyodide";
+import { runPython, type FileChange, type PythonRunResult } from "@/lib/pyodide";
+import * as ws from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
 type Args = { code: string };
@@ -85,6 +93,12 @@ function isRunResult(value: unknown): value is PythonRunResult {
   );
 }
 
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function RunPythonView({
   args,
   result,
@@ -153,8 +167,16 @@ function RunPythonStatus({ status }: { status: Status }) {
 }
 
 function RunPythonResult({ result }: { result: PythonRunResult }) {
+  const filesChanged =
+    result.files &&
+    (result.files.added.length > 0 ||
+      result.files.modified.length > 0 ||
+      result.files.removed.length > 0);
   const isEmpty =
-    !result.stdout && !result.stderr && result.figures.length === 0;
+    !result.stdout &&
+    !result.stderr &&
+    result.figures.length === 0 &&
+    !filesChanged;
   return (
     <div className="border-t">
       {isEmpty && (
@@ -175,6 +197,66 @@ function RunPythonResult({ result }: { result: PythonRunResult }) {
       {result.figures.map((b64, i) => (
         <Figure key={i} b64={b64} index={i} />
       ))}
+      {filesChanged && <FileChanges files={result.files} />}
+    </div>
+  );
+}
+
+function FileChanges({ files }: { files: PythonRunResult["files"] }) {
+  return (
+    <div className="flex flex-col gap-1.5 border-t bg-muted/10 px-3 py-2">
+      {files.added.map((f) => (
+        <FileCard key={`a-${f.path}`} file={f} kind="added" />
+      ))}
+      {files.modified.map((f) => (
+        <FileCard key={`m-${f.path}`} file={f} kind="modified" />
+      ))}
+      {files.removed.map((p) => (
+        <div
+          key={`r-${p}`}
+          className="flex items-center gap-2 text-xs text-muted-foreground"
+        >
+          <Trash2 className="size-3.5" />
+          <span className="line-through">{p}</span>
+          <span className="text-[10px] uppercase tracking-wide">removed</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FileCard({
+  file,
+  kind,
+}: {
+  file: FileChange;
+  kind: "added" | "modified";
+}) {
+  const onDownload = async () => {
+    try {
+      await ws.saveFileAs(file.path);
+    } catch (err) {
+      console.error("[download] failed", err);
+    }
+  };
+  return (
+    <div className="flex items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-xs">
+      <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="font-mono truncate">{file.path}</span>
+      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+        {kind}
+      </span>
+      <span className="ml-auto shrink-0 text-muted-foreground">
+        {formatBytes(file.size)}
+      </span>
+      <button
+        type="button"
+        onClick={onDownload}
+        aria-label={`Download ${file.path}`}
+        className="rounded p-1 hover:bg-muted"
+      >
+        <Download className="size-3.5" />
+      </button>
     </div>
   );
 }

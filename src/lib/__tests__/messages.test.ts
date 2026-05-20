@@ -65,6 +65,40 @@ describe("userContent", () => {
   it("returns empty when no text", () => {
     expect(userContent([])).toEqual([]);
   });
+
+  it("includes attachment text content", () => {
+    const out = userContent(
+      [],
+      [
+        {
+          id: "a",
+          type: "document",
+          name: "sales.csv",
+          status: { type: "complete" },
+          content: [{ type: "text", text: "[Uploaded /sales.csv]" }],
+        } as never,
+      ],
+    );
+    expect(out).toEqual([{ type: "text", text: "[Uploaded /sales.csv]" }]);
+  });
+
+  it("places attachment notification before composer text", () => {
+    const out = userContent(
+      [{ type: "text", text: "summarise it" }],
+      [
+        {
+          id: "a",
+          type: "document",
+          name: "x.csv",
+          status: { type: "complete" },
+          content: [{ type: "text", text: "[Uploaded /x.csv]" }],
+        } as never,
+      ],
+    );
+    expect(out).toEqual([
+      { type: "text", text: "[Uploaded /x.csv]\n\nsummarise it" },
+    ]);
+  });
 });
 
 describe("toolResultFor", () => {

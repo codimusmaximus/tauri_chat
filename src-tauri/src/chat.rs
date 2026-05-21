@@ -152,6 +152,7 @@ enum BlockKind {
 #[tauri::command]
 pub async fn chat_stream(
     api_key: String,
+    api_base: Option<String>,
     model: String,
     system: Option<String>,
     messages: Vec<ChatMessage>,
@@ -178,6 +179,7 @@ pub async fn chat_stream(
     // regardless of how we exit (success, http error, cancel).
     let result = run_stream(
         api_key,
+        api_base,
         model,
         system,
         messages,
@@ -192,6 +194,42 @@ pub async fn chat_stream(
     result
 }
 
+/// List models advertised by an OpenAI-compatible endpoint (LiteLLM, vLLM, …).
+/// Returns the `id` field of each entry in the standard `{ "data": [...] }`
+/// response. Used by Settings to populate the model dropdown when the user
+/// configures a custom API base URL.
+#[tauri::command]
+pub async fn list_models(api_base: String, api_key: String) -> Result<Vec<String>, ChatError> {
+    let base = api_base.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Ok(vec![]);
+    }
+    let url = format!("{base}/models");
+    let client = reqwest::Client::new();
+    let resp = client
+        .get(&url)
+        .header("authorization", format!("Bearer {api_key}"))
+        .header("x-api-key", &api_key)
+        .send()
+        .await?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(ChatError::Anthropic(format!("{status}: {body}")));
+    }
+    let v: serde_json::Value = resp.json().await?;
+    let ids: Vec<String> = v
+        .get("data")
+        .and_then(|d| d.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|m| m.get("id").and_then(|i| i.as_str()).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(ids)
+}
+
 #[tauri::command]
 pub fn chat_cancel(stream_id: String, cancel_map: tauri::State<'_, CancelMap>) {
     if let Some(notify) = cancel_map.0.lock().unwrap().get(&stream_id) {
@@ -201,6 +239,7 @@ pub fn chat_cancel(stream_id: String, cancel_map: tauri::State<'_, CancelMap>) {
 
 async fn run_stream(
     api_key: String,
+    api_base: Option<String>,
     model: String,
     system: Option<String>,
     messages: Vec<ChatMessage>,
@@ -241,12 +280,21 @@ async fn run_stream(
 
     let client = reqwest::Client::new();
 
+    // Build the messages endpoint. If the user configured an api_base (e.g. a
+    // LiteLLM proxy's Anthropic-format passthrough at `https://host/v1`) we
+    // append `/messages` to it; otherwise default to the public Anthropic API.
+    let url = match api_base.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(base) => format!("{}/messages", base.trim_end_matches('/')),
+        None => "https://api.anthropic.com/v1/messages".to_string(),
+    };
+
     // Race the request itself against cancel: if the user clicks Stop before
     // the response headers come back, we still want to abort.
     let resp = tokio::select! {
         r = client
-            .post("https://api.anthropic.com/v1/messages")
+            .post(&url)
             .header("x-api-key", &api_key)
+            .header("authorization", format!("Bearer {api_key}"))
             .header("anthropic-version", "2023-06-01")
             .header("content-type", "application/json")
             .json(&req)

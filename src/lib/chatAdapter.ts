@@ -134,6 +134,7 @@ type TurnState = {
 
 type TurnIO = {
   apiKey: string;
+  apiBase: string;
   model: string;
   system: string | undefined;
   conversation: RustMessage[];
@@ -203,6 +204,7 @@ async function* streamOneTurn(
 
   const invokePromise = invoke<void>("chat_stream", {
     apiKey: io.apiKey,
+    apiBase: io.apiBase ? io.apiBase : undefined,
     model: io.model,
     system: io.system,
     messages: io.conversation,
@@ -415,6 +417,7 @@ export const tauriChatAdapter: ChatModelAdapter = {
       const state = yield* streamOneTurn(
         {
           apiKey: settings.apiKey,
+          apiBase: settings.apiBase,
           model: settings.model,
           system,
           conversation,

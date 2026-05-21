@@ -3,6 +3,7 @@ import { LazyStore } from "@tauri-apps/plugin-store";
 const store = new LazyStore("settings.json");
 
 const KEY_API = "anthropic_api_key";
+const KEY_API_BASE = "api_base";
 const KEY_MODEL = "model";
 const KEY_SYSTEM = "system_prompt";
 const KEY_THINKING_BUDGET = "thinking_budget";
@@ -27,20 +28,27 @@ export const THINKING_BUDGETS = [
 
 export type Settings = {
   apiKey: string;
+  // Optional override for the Anthropic Messages endpoint base URL.
+  // Empty string = use the public Anthropic API. Set this to e.g. a LiteLLM
+  // proxy ("https://llm-hub.example/v1") to route requests there instead;
+  // the backend appends "/messages" to whatever is configured here.
+  apiBase: string;
   model: string;
   systemPrompt: string;
   thinkingBudget: number | null;
 };
 
 export async function loadSettings(): Promise<Settings> {
-  const [apiKey, model, systemPrompt, thinkingBudget] = await Promise.all([
+  const [apiKey, apiBase, model, systemPrompt, thinkingBudget] = await Promise.all([
     store.get<string>(KEY_API),
+    store.get<string>(KEY_API_BASE),
     store.get<string>(KEY_MODEL),
     store.get<string>(KEY_SYSTEM),
     store.get<number | null>(KEY_THINKING_BUDGET),
   ]);
   return {
     apiKey: apiKey ?? "",
+    apiBase: apiBase ?? "",
     model: model ?? DEFAULT_MODEL,
     systemPrompt: systemPrompt ?? "",
     thinkingBudget: thinkingBudget ?? null,
@@ -50,6 +58,7 @@ export async function loadSettings(): Promise<Settings> {
 export async function saveSettings(s: Settings): Promise<void> {
   await Promise.all([
     store.set(KEY_API, s.apiKey),
+    store.set(KEY_API_BASE, s.apiBase),
     store.set(KEY_MODEL, s.model),
     store.set(KEY_SYSTEM, s.systemPrompt),
     store.set(KEY_THINKING_BUDGET, s.thinkingBudget),

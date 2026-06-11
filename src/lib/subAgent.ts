@@ -1,0 +1,313 @@
+// Sub-agent engine: a classical tools-in-a-loop LLM agent the main model
+// delegates to via the run_agent tool. Runs on a cheap model (config
+// small_model by default), gets its own workspace toolset and an isolated
+// Python namespace, and — crucially — its transcript never enters the main
+// conversation. Only the final text (or files it wrote) comes back.
+
+import { invoke, Channel } from "@tauri-apps/api/core";
+
+import { runPython } from "./pyodide";
+import * as ws from "./workspace";
+
+// --- Wire shapes (mirror chatAdapter's Rust bridge) -------------------------
+
+type StreamEvent =
+  | { kind: "textDelta"; text: string }
+  | { kind: "toolUseStart"; id: string; name: string }
+  | { kind: "toolUseInputDelta"; id: string; partialJson: string }
+  | { kind: "toolUseStop"; id: string }
+  | { kind: "error"; message: string }
+  | { kind: "done"; stopReason: string }
+  | { kind: string; [k: string]: unknown };
+
+type Block =
+  | { type: "text"; text: string }
+  | { type: "tool_use"; id: string; name: string; input: unknown }
+  | { type: "tool_result"; tool_use_id: string; content: string; is_error?: true };
+
+type WireMessage = { role: "user" | "assistant"; content: Block[] };
+
+// --- Sub-agent toolset -------------------------------------------------------
+// Self-contained: defs + executors. Deliberately smaller than the main
+// agent's surface — enough to read, compute, and materialize results.
+
+const TOOL_DEFS = [
+  {
+    name: "list_files",
+    description: "List workspace files (path, size, mime).",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "read_file",
+    description:
+      "Read a text file. Optional 1-based inclusive start_line/end_line for big files.",
+    input_schema: {
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        start_line: { type: "integer" },
+        end_line: { type: "integer" },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "write_file",
+    description: "Create or overwrite a text file in the workspace.",
+    input_schema: {
+      type: "object",
+      properties: { path: { type: "string" }, content: { type: "string" } },
+      required: ["path", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "append_file",
+    description:
+      "Append text to a file (created if missing). Use for accumulating results across steps.",
+    input_schema: {
+      type: "object",
+      properties: { path: { type: "string" }, content: { type: "string" } },
+      required: ["path", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "run_python",
+    description:
+      "Execute Python (pandas/numpy/matplotlib/pyyaml/openpyxl, sqlite3; cwd = workspace root). Print what you need back. Your namespace is isolated and persists across your own calls only.",
+    input_schema: {
+      type: "object",
+      properties: { code: { type: "string" } },
+      required: ["code"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const READ_CAP = 50_000;
+const RESULT_CAP = 20_000;
+
+async function executeTool(
+  name: string,
+  input: Record<string, unknown>,
+  runId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  switch (name) {
+    case "list_files": {
+      const files = ws
+        .listFiles()
+        .slice(0, 500)
+        .map((f) => `${f.path}\t${f.size}\t${f.mimeType}`);
+      return files.join("\n") || "(workspace empty)";
+    }
+    case "read_file": {
+      const text = ws.readFile(String(input.path), {
+        startLine: input.start_line as number | undefined,
+        endLine: input.end_line as number | undefined,
+      });
+      return text.length > READ_CAP ? `${text.slice(0, READ_CAP)}\n…(truncated)` : text;
+    }
+    case "write_file": {
+      const r = ws.writeFile(String(input.path), String(input.content ?? ""));
+      return JSON.stringify(r);
+    }
+    case "append_file": {
+      const path = String(input.path);
+      const prev = ws.exists(path) ? ws.readFile(path) : "";
+      const r = ws.writeFile(path, prev + String(input.content ?? ""));
+      return JSON.stringify(r);
+    }
+    case "run_python": {
+      // Isolated namespace per sub-agent run; never touches chat namespaces.
+      const res = await runPython(String(input.code), signal, `agent:${runId}`);
+      return JSON.stringify({
+        stdout: res.stdout.slice(0, RESULT_CAP),
+        stderr: res.stderr.slice(0, 4000),
+        figures: res.figures.length,
+        files: res.files,
+        namespace: res.namespace,
+      });
+    }
+    default:
+      throw new Error(`unknown tool "${name}"`);
+  }
+}
+
+// --- One turn against the model ----------------------------------------------
+
+type TurnOutcome = {
+  text: string;
+  toolUses: { id: string; name: string; argsText: string }[];
+  stopReason: string;
+};
+
+async function streamTurn(
+  model: string,
+  system: string,
+  messages: WireMessage[],
+  signal?: AbortSignal,
+): Promise<TurnOutcome> {
+  const channel = new Channel<StreamEvent>();
+  const streamId = `agent-${crypto.randomUUID()}`;
+
+  let text = "";
+  const toolUses: { id: string; name: string; argsText: string }[] = [];
+  let stopReason = "end_turn";
+
+  const done = new Promise<void>((resolve, reject) => {
+    channel.onmessage = (event) => {
+      if (event.kind === "textDelta") {
+        text += (event as { text: string }).text;
+      } else if (event.kind === "toolUseStart") {
+        const e = event as { id: string; name: string };
+        toolUses.push({ id: e.id, name: e.name, argsText: "" });
+      } else if (event.kind === "toolUseInputDelta") {
+        const e = event as { id: string; partialJson: string };
+        const t = toolUses.find((x) => x.id === e.id);
+        if (t) t.argsText += e.partialJson;
+      } else if (event.kind === "error") {
+        reject(new Error((event as { message: string }).message));
+      } else if (event.kind === "done") {
+        stopReason = (event as { stopReason: string }).stopReason;
+        resolve();
+      }
+    };
+  });
+
+  const onAbort = () => {
+    invoke("chat_cancel", { streamId }).catch(() => {});
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    await invoke<void>("chat_stream", {
+      model,
+      system,
+      messages,
+      tools: TOOL_DEFS,
+      thinkingBudget: undefined,
+      streamId,
+      onEvent: channel,
+    });
+    await done;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+  if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+  return { text, toolUses, stopReason };
+}
+
+// --- The loop ------------------------------------------------------------------
+
+const SYSTEM =
+  "You are a focused sub-agent executing one task inside a data workspace. " +
+  "Work autonomously — never ask questions; make reasonable assumptions. " +
+  "Use the tools to read inputs and compute. Large outputs go to workspace files " +
+  "(write_file / append_file / run_python), exactly where the task says. " +
+  "Your FINAL message is returned verbatim to the orchestrating agent: make it a " +
+  "concise result or completion summary (what was produced, where), not a narration.";
+
+export type SubAgentRun = {
+  text: string;
+  turns: number;
+  toolCalls: number;
+};
+
+export async function runSubAgent(opts: {
+  task: string;
+  model: string;
+  runId: string;
+  maxTurns?: number;
+  signal?: AbortSignal;
+}): Promise<SubAgentRun> {
+  const { task, model, runId, signal } = opts;
+  const maxTurns = Math.min(opts.maxTurns ?? 12, 25);
+  const messages: WireMessage[] = [
+    { role: "user", content: [{ type: "text", text: task }] },
+  ];
+
+  let toolCalls = 0;
+  for (let turn = 1; turn <= maxTurns; turn++) {
+    if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+    const outcome = await streamTurn(model, SYSTEM, messages, signal);
+
+    if (outcome.stopReason !== "tool_use" || outcome.toolUses.length === 0) {
+      return { text: outcome.text.trim(), turns: turn, toolCalls };
+    }
+
+    const assistantBlocks: Block[] = [];
+    if (outcome.text) assistantBlocks.push({ type: "text", text: outcome.text });
+    const resultBlocks: Block[] = [];
+    for (const t of outcome.toolUses) {
+      let input: Record<string, unknown> = {};
+      try {
+        input = t.argsText ? (JSON.parse(t.argsText) as Record<string, unknown>) : {};
+      } catch {
+        // leave empty — executor will fail with a useful message
+      }
+      assistantBlocks.push({ type: "tool_use", id: t.id, name: t.name, input });
+      toolCalls++;
+      try {
+        const content = await executeTool(t.name, input, runId, signal);
+        resultBlocks.push({ type: "tool_result", tool_use_id: t.id, content });
+      } catch (err) {
+        resultBlocks.push({
+          type: "tool_result",
+          tool_use_id: t.id,
+          content: err instanceof Error ? err.message : String(err),
+          is_error: true,
+        });
+      }
+    }
+    messages.push({ role: "assistant", content: assistantBlocks });
+    messages.push({ role: "user", content: resultBlocks });
+  }
+  return {
+    text: "(sub-agent hit its turn limit before finishing)",
+    turns: maxTurns,
+    toolCalls,
+  };
+}
+
+// --- Templating + progress (used by the run_agent tool & its card) ------------
+
+/** Insert an item into the task: replaces {{item}}, or appends a labeled
+ * line when no placeholder is present. */
+export function renderItemTask(task: string, item: string): string {
+  return task.includes("{{item}}")
+    ? task.split("{{item}}").join(item)
+    : `${task}\n\nItem: ${item}`;
+}
+
+export type AgentProgress = {
+  total: number;
+  done: number;
+  current: string | null;
+  failed: number;
+};
+
+const progress = new Map<string, AgentProgress>();
+const progressSubs = new Set<() => void>();
+
+export function setAgentProgress(key: string, p: AgentProgress): void {
+  progress.set(key, p);
+  for (const cb of progressSubs) cb();
+}
+
+export function clearAgentProgress(key: string): void {
+  progress.delete(key);
+  for (const cb of progressSubs) cb();
+}
+
+export function getAgentProgress(key: string): AgentProgress | undefined {
+  return progress.get(key);
+}
+
+export function subscribeAgentProgress(cb: () => void): () => void {
+  progressSubs.add(cb);
+  return () => {
+    progressSubs.delete(cb);
+  };
+}

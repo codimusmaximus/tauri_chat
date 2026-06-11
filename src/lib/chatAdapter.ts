@@ -63,6 +63,12 @@ const WORKSPACE_INSTRUCTIONS =
   "- **`write_file` → non-code artifacts** the user reads or downloads: notes, CSV, HTML/markdown reports, configs. Binary data → `run_python`.\n" +
   "- **Quick edits to existing text files** → `read_file` / `update_file_regex` / `update_file_lines` / `delete_file`. `list_files()` first when you don't know what's there.\n" +
   "- After every `run_python` you're told which files were added/modified/removed — Python writes and file-tool writes land in the same workspace.\n\n" +
+  "# Delegating — sub-agents\n" +
+  "`run_agent({ task, items?, model?, output_file?, max_turns? })` runs a cheap-model agent with its own tool loop (read/write/append files, isolated run_python). Its transcript never enters your context — only the final message returns. Use it to keep your context lean:\n" +
+  "- **Bulk per-item work** — pass `items` (file paths, rows, names; build the list first) and a task with `{{item}}`: reviewing every file in a folder, extracting fields from each document, describing each record.\n" +
+  "- **Large outputs → files, not returns.** Tell the sub-agent where to write (e.g. 'append one CSV row to /derived/findings.csv'), or set `output_file` to auto-collect each run's final text under '## <item>' headers for later parsing. The result lists files added/modified so you can verify without reading them.\n" +
+  "- **Reviews/checks** — for verdict-shaped tasks the final message IS the result; no files needed.\n" +
+  "Sub-agents are weaker models: give precise, self-contained instructions (exact paths, exact output format, one example row). Don't delegate work that needs your full conversation context.\n\n" +
   "# Showing work — display conventions\n" +
   "Pick the standard format for the shape of the content:\n" +
   "1. **Tabular data → CSV + `show_table`.** THE table view: sortable, filterable, full row count in the panel. Never hand-build HTML tables for raw data, never paste big tables into chat. (Tiny tables ≤15 rows may be embedded in chat text with `![sales](attachment://table/sales.csv?max_rows=15)` when the user just needs a glance.)\n" +

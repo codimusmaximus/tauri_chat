@@ -40,6 +40,7 @@ export type AgentRunResult = {
 };
 
 const MAX_ITEMS = 200;
+const CONCURRENCY = 3;
 const RETURN_CAP = 6_000;
 const ITEM_SUMMARY_CAP = 600;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -141,64 +142,92 @@ export async function executeAgentTask(
         result.text = run.text;
       }
     } else {
-      const results: ItemResult[] = [];
-      for (let i = 0; i < list.length; i++) {
-        if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-        const item = list[i]!;
+      // Items run with limited parallelism (Python calls serialize on a
+      // shared lock inside the engine). Results land in item order; the
+      // collect-file is written once at the end so sections stay ordered.
+      const results: (ItemResult | undefined)[] = new Array(list.length);
+      const texts: (string | null)[] = new Array(list.length).fill(null);
+      let nextIdx = 0;
+      let completed = 0;
+      let okCount = 0;
+      let bail = false;
+
+      const updateProgress = (current: string | null, note?: string | null) =>
         setAgentProgress(progressKey, {
           total: list.length,
-          done: i,
-          current: item,
+          done: completed,
+          current,
           failed: result.items_failed,
+          note,
         });
-        try {
-          const run = await runSubAgent({
-            task: renderItemTask(args.task, item),
-            model,
-            runId: `${runId}-${i}`,
-            maxTurns: args.max_turns,
-            signal,
-            system: overrides?.system,
-            images: imagesForItem(item),
-            onActivity: (note) =>
-              setAgentProgress(progressKey, {
-                total: list.length,
-                done: i,
-                current: item,
-                failed: result.items_failed,
-                note,
-              }),
-          });
-          if (result.output_file) {
-            const prev = ws.exists(result.output_file)
-              ? ws.readFile(result.output_file)
-              : "";
-            ws.writeFile(result.output_file, `${prev}\n## ${item}\n\n${run.text}\n`);
-            results.push({ item, ok: true, summary: run.text.slice(0, 200) });
-          } else {
-            results.push({ item, ok: true, summary: run.text.slice(0, ITEM_SUMMARY_CAP) });
-          }
-        } catch (err) {
-          if ((err as { name?: string })?.name === "AbortError") throw err;
-          result.items_failed++;
-          results.push({
-            item,
-            ok: false,
-            summary: err instanceof Error ? err.message : String(err),
-          });
-          // Systematic failure (bad model, missing capability): bail after
-          // two identical-looking failures instead of burning the whole list.
-          if (results.length >= 2 && results.every((r) => !r.ok)) {
-            results.push({
-              item: "(remaining items skipped)",
-              ok: false,
-              summary: "first runs all failed — fix the task/model and retry",
+
+      const worker = async () => {
+        for (;;) {
+          const i = nextIdx++;
+          if (i >= list.length || bail) return;
+          if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+          const item = list[i]!;
+          updateProgress(item);
+          try {
+            const run = await runSubAgent({
+              task: renderItemTask(args.task, item),
+              model,
+              runId: `${runId}-${i}`,
+              maxTurns: args.max_turns,
+              signal,
+              system: overrides?.system,
+              images: imagesForItem(item),
+              onActivity: (note) => updateProgress(item, note),
             });
-            break;
+            texts[i] = run.text;
+            okCount++;
+            results[i] = {
+              item,
+              ok: true,
+              summary: run.text.slice(0, result.output_file ? 200 : ITEM_SUMMARY_CAP),
+            };
+          } catch (err) {
+            if ((err as { name?: string })?.name === "AbortError") throw err;
+            result.items_failed++;
+            results[i] = {
+              item,
+              ok: false,
+              summary: err instanceof Error ? err.message : String(err),
+            };
+            // Systematic failure (bad model, missing capability): stop
+            // pulling new items instead of burning the whole list.
+            if (okCount === 0 && result.items_failed >= 3) bail = true;
+          } finally {
+            completed++;
+            updateProgress(null);
           }
         }
+      };
+
+      const width = Math.min(CONCURRENCY, list.length);
+      await Promise.all(Array.from({ length: width }, worker));
+
+      if (result.output_file) {
+        const prev = ws.exists(result.output_file)
+          ? ws.readFile(result.output_file)
+          : "";
+        const sections = list
+          .map((item, i) =>
+            texts[i] === null ? null : `\n## ${item}\n\n${texts[i]}\n`,
+          )
+          .filter(Boolean)
+          .join("");
+        if (sections) ws.writeFile(result.output_file, prev + sections);
       }
-      result.results = results;
+      const finalResults = results.filter(Boolean) as ItemResult[];
+      if (bail) {
+        finalResults.push({
+          item: "(remaining items skipped)",
+          ok: false,
+          summary: "first runs all failed — fix the task/model and retry",
+        });
+      }
+      result.results = finalResults;
     }
   } finally {
     clearAgentProgress(progressKey);

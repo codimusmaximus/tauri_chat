@@ -39,7 +39,8 @@ const PARAMETERS = {
     },
     max_turns: {
       type: "integer",
-      description: "Tool-loop turns per run (default 12, max 25).",
+      description:
+        "Tool-loop turns per run (default 12, max 25). Set 1 for ONE-SHOT mode: no tools, single response — much faster; use when the prompt + attached images contain everything needed (describe, classify, extract).",
     },
   },
   required: ["task"],

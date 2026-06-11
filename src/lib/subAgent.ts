@@ -92,6 +92,42 @@ const TOOL_DEFS = [
 const READ_CAP = 50_000;
 const RESULT_CAP = 20_000;
 
+// Models often invent a "/workspace/" prefix; tolerate it instead of letting
+// every run waste turns discovering the real layout.
+function resolvePath(input: string): string {
+  const norm = ws.normalizePath(input);
+  if (ws.exists(norm)) return norm;
+  const stripped = norm.replace(/^\/workspace(?=\/)/, "");
+  if (stripped !== norm && ws.exists(stripped)) return stripped;
+  return norm;
+}
+
+function resolveExistingPath(input: string): string {
+  const norm = resolvePath(input);
+  if (ws.exists(norm)) return norm;
+  const base = (norm.split("/").pop() ?? "").toLowerCase();
+  const hits = ws
+    .listFiles()
+    .map((f) => f.path)
+    .filter((x) => (x.split("/").pop() ?? "").toLowerCase() === base)
+    .slice(0, 3);
+  throw new Error(
+    `No such file: ${norm}.` +
+      (hits.length
+        ? ` Did you mean: ${hits.join(", ")}?`
+        : " Call list_files to see what exists."),
+  );
+}
+
+// Pyodide is a single shared runtime with a workspace-sync round-trip per
+// call — concurrent sub-agents must take turns with Python.
+let pyLock: Promise<unknown> = Promise.resolve();
+function withPyLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = pyLock.then(fn, fn);
+  pyLock = run.catch(() => {});
+  return run;
+}
+
 async function executeTool(
   name: string,
   input: Record<string, unknown>,
@@ -107,25 +143,28 @@ async function executeTool(
       return files.join("\n") || "(workspace empty)";
     }
     case "read_file": {
-      const text = ws.readFile(String(input.path), {
+      const text = ws.readFile(resolveExistingPath(String(input.path)), {
         startLine: input.start_line as number | undefined,
         endLine: input.end_line as number | undefined,
       });
       return text.length > READ_CAP ? `${text.slice(0, READ_CAP)}\n…(truncated)` : text;
     }
     case "write_file": {
-      const r = ws.writeFile(String(input.path), String(input.content ?? ""));
+      const r = ws.writeFile(resolvePath(String(input.path)), String(input.content ?? ""));
       return JSON.stringify(r);
     }
     case "append_file": {
-      const path = String(input.path);
+      const path = resolvePath(String(input.path));
       const prev = ws.exists(path) ? ws.readFile(path) : "";
       const r = ws.writeFile(path, prev + String(input.content ?? ""));
       return JSON.stringify(r);
     }
     case "run_python": {
       // Isolated namespace per sub-agent run; never touches chat namespaces.
-      const res = await runPython(String(input.code), signal, `agent:${runId}`);
+      // Serialized across concurrent agents (shared Pyodide).
+      const res = await withPyLock(() =>
+        runPython(String(input.code), signal, `agent:${runId}`),
+      );
       return JSON.stringify({
         stdout: res.stdout.slice(0, RESULT_CAP),
         stderr: res.stderr.slice(0, 4000),
@@ -153,6 +192,7 @@ async function streamTurn(
   model: string,
   system: string,
   messages: WireMessage[],
+  withTools: boolean,
   signal?: AbortSignal,
 ): Promise<TurnOutcome> {
   const channel = new Channel<StreamEvent>();
@@ -207,7 +247,7 @@ async function streamTurn(
         model,
         system,
         messages,
-        tools: TOOL_DEFS,
+        tools: withTools ? TOOL_DEFS : null,
         thinkingBudget: undefined,
         streamId,
         onEvent: channel,
@@ -254,6 +294,10 @@ export async function runSubAgent(opts: {
 }): Promise<SubAgentRun> {
   const { task, model, runId, signal } = opts;
   const maxTurns = Math.min(opts.maxTurns ?? 12, 25);
+  // One-shot mode: a single turn can't usefully execute tools (there'd be no
+  // turn left to use the results), so don't offer them — prompt + attachments
+  // in, answer out. Much faster for describe/classify tasks.
+  const oneShot = maxTurns === 1;
   const system = opts.system ? `${opts.system}\n\n${BASE_CONTRACT}` : BASE_CONTRACT;
   const firstContent: Block[] = [{ type: "text", text: task }];
   for (const img of opts.images ?? []) {
@@ -267,8 +311,12 @@ export async function runSubAgent(opts: {
   let toolCalls = 0;
   for (let turn = 1; turn <= maxTurns; turn++) {
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-    opts.onActivity?.(`turn ${turn}/${maxTurns} — calling ${model.split("/").pop()}`);
-    const outcome = await streamTurn(model, system, messages, signal);
+    opts.onActivity?.(
+      oneShot
+        ? `calling ${model.split("/").pop()}`
+        : `turn ${turn}/${maxTurns} — calling ${model.split("/").pop()}`,
+    );
+    const outcome = await streamTurn(model, system, messages, !oneShot, signal);
 
     if (outcome.stopReason !== "tool_use" || outcome.toolUses.length === 0) {
       return { text: outcome.text.trim(), turns: turn, toolCalls };

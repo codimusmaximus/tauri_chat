@@ -11,12 +11,13 @@ import {
 import { useAuiState } from "@assistant-ui/react";
 import remarkGfm from "remark-gfm";
 import { type FC, memo, useEffect, useMemo, useState } from "react";
-import { CheckIcon, CopyIcon, Download } from "lucide-react";
+import { CheckIcon, CopyIcon, Download, PanelRight } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { CsvTable } from "@/components/csv-table";
 import { parseCsv } from "@/lib/csv";
 import * as ws from "@/lib/workspace";
+import { userOpenInPanel } from "@/workspace/host";
 import { cn } from "@/lib/utils";
 
 const MarkdownTextImpl = () => {
@@ -304,6 +305,46 @@ function WorkspaceTable({ src }: { src: string }) {
   );
 }
 
+// `workspace:/path` (also workspace://path) — opens the file in the side
+// panel. A click is a user action even when the model authored the link.
+const WORKSPACE_REF = /^workspace:\/{0,2}(.+)$/;
+
+function WorkspacePanelLink({
+  src,
+  children,
+}: {
+  src: string;
+  children: React.ReactNode;
+}) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => ws.subscribe(() => setTick((t) => t + 1)), []);
+  void tick;
+
+  const m = src.match(WORKSPACE_REF);
+  let path: string | undefined;
+  try {
+    path = m ? decodeURIComponent(m[1]!.split("#")[0]!.split("?")[0]!) : undefined;
+  } catch {
+    path = m?.[1];
+  }
+  const exists = !!(path && ws.exists(path));
+
+  if (!path || !exists) {
+    return <MissingFile label={path ?? src} inline />;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => userOpenInPanel(path)}
+      className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 align-baseline text-sm font-medium text-foreground hover:bg-muted"
+    >
+      <PanelRight className="size-3.5" />
+      <span>{children}</span>
+    </button>
+  );
+}
+
 function MissingFile({
   label,
   inline,
@@ -434,6 +475,9 @@ const defaultComponents = memoizeMarkdownComponents({
   a: function Anchor({ className, href, children, ...props }) {
     if (typeof href === "string" && FILE_REF.test(href)) {
       return <WorkspaceFileLink src={href}>{children}</WorkspaceFileLink>;
+    }
+    if (typeof href === "string" && WORKSPACE_REF.test(href)) {
+      return <WorkspacePanelLink src={href}>{children}</WorkspacePanelLink>;
     }
     return (
       <a

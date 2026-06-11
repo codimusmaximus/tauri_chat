@@ -237,6 +237,8 @@ pub struct ConfigInfo {
     /// Path of the loaded ai-playground.json, or null when running off env defaults.
     pub path: Option<String>,
     pub default_model: Option<String>,
+    /// Cheap model for auxiliary calls (tool-call summaries); optional.
+    pub small_model: Option<String>,
     pub providers: Vec<ProviderInfo>,
 }
 
@@ -269,6 +271,7 @@ pub fn get_config() -> Result<ConfigInfo, ChatError> {
     Ok(ConfigInfo {
         path: loaded.path.map(|p| p.display().to_string()),
         default_model: loaded.config.model.clone(),
+        small_model: loaded.config.small_model.clone(),
         providers,
     })
 }

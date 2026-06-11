@@ -1,14 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AssistantRuntimeProvider,
   useLocalRuntime,
   useRemoteThreadListRuntime,
 } from "@assistant-ui/react";
-import { Settings as SettingsIcon } from "lucide-react";
+import { FolderIcon, Settings as SettingsIcon } from "lucide-react";
 import "@fontsource-variable/geist";
 
 import { tauriChatAdapter } from "@/lib/chatAdapter";
 import { useTauriThreadListAdapter } from "@/lib/threadListAdapter";
+import {
+  createProject,
+  ensureProjectsLoaded,
+  setCurrentProject,
+  useCurrentProject,
+  useProjects,
+} from "@/lib/projects";
+import * as ws from "@/lib/workspace";
 import { Thread } from "@/components/assistant-ui/thread";
 import { ThreadList } from "@/components/assistant-ui/thread-list";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,7 +26,12 @@ import { RunPythonTool, RunPythonToolUI } from "@/tools/runPython";
 import { ShowTableTool, ShowTableToolUI } from "@/tools/showTable";
 import { ShowChatTool, ShowChatToolUI } from "@/tools/showChat";
 import { ShowHtmlTool, ShowHtmlToolUI } from "@/tools/showHtml";
+import { OpenInPanelTool, OpenInPanelToolUI } from "@/tools/openInPanel";
+import { SearchSkillsTool, SearchSkillsToolUI } from "@/tools/skills";
 import { FILE_TOOLS } from "@/tools/files";
+import { FileBrowser } from "@/workspace/fileBrowser";
+import { PanelToggleButton, WorkspacePanel } from "@/workspace/panel";
+import { usePanelState } from "@/workspace/state";
 import "./App.css";
 
 function useSystemDarkMode() {
@@ -42,10 +55,63 @@ function useRuntime() {
   });
 }
 
-export default function App() {
+function ProjectSwitcher() {
+  const projects = useProjects();
+  const { id } = useCurrentProject();
+
+  const onChange = (value: string) => {
+    if (value === "__new__") {
+      const name = window.prompt("Project name");
+      if (name?.trim()) createProject(name);
+      return;
+    }
+    setCurrentProject(value);
+  };
+
+  return (
+    <select
+      value={id}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Project"
+      className="h-8 w-full min-w-0 rounded-md border bg-background px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {projects.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+      <option value="__new__">+ New project…</option>
+    </select>
+  );
+}
+
+function SidebarFiles() {
+  const panel = usePanelState();
+  const entry = panel.stack[panel.index];
+  const [tick, setTick] = useState(0);
+  useEffect(() => ws.subscribe(() => setTick((t) => t + 1)), []);
+  const count = useMemo(() => ws.listFiles().length, [tick]);
+
+  return (
+    <div className="flex min-h-0 max-h-[45%] shrink-0 flex-col border-t">
+      <div className="flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs font-medium text-muted-foreground">
+        <FolderIcon className="size-3.5" />
+        <span>Files</span>
+        {count > 0 && <span className="tabular-nums">({count})</span>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <FileBrowser activePath={entry?.path} />
+      </div>
+    </div>
+  );
+}
+
+/** Everything that depends on the current project. Keyed by project id in
+ * App so switching projects remounts the runtime — the thread list re-lists
+ * with the new project's chats and the workspace swaps folders. */
+function ProjectScope() {
   const runtime = useRuntime();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  useSystemDarkMode();
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -57,20 +123,23 @@ export default function App() {
       <ShowChatToolUI />
       <ShowHtmlTool />
       <ShowHtmlToolUI />
+      <OpenInPanelTool />
+      <OpenInPanelToolUI />
+      <SearchSkillsTool />
+      <SearchSkillsToolUI />
       {FILE_TOOLS.map((Tool, i) => (
         <Tool key={i} />
       ))}
       <TooltipProvider>
         <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-          <aside className="flex h-full w-[260px] shrink-0 flex-col border-r bg-card/40">
-            <div className="flex shrink-0 items-center justify-between px-3 py-3">
-              <span className="text-sm font-semibold tracking-tight">
-                AI Playground
-              </span>
+          <aside className="flex h-full w-[280px] shrink-0 flex-col border-r bg-card/40">
+            <div className="flex shrink-0 items-center gap-2 px-3 py-3">
+              <ProjectSwitcher />
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label="Settings"
+                className="shrink-0"
                 onClick={() => setSettingsOpen(true)}
               >
                 <SettingsIcon className="size-4" />
@@ -79,10 +148,13 @@ export default function App() {
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
               <ThreadList />
             </div>
+            <SidebarFiles />
           </aside>
           <main className="relative h-full min-w-0 flex-1 overflow-hidden">
             <Thread />
+            <PanelToggleButton />
           </main>
+          <WorkspacePanel />
           <SettingsDialog
             open={settingsOpen}
             onClose={() => setSettingsOpen(false)}
@@ -91,4 +163,18 @@ export default function App() {
       </TooltipProvider>
     </AssistantRuntimeProvider>
   );
+}
+
+export default function App() {
+  const { id, ready } = useCurrentProject();
+  useSystemDarkMode();
+
+  useEffect(() => {
+    void ensureProjectsLoaded();
+  }, []);
+
+  if (!ready) {
+    return <div className="h-dvh bg-background" />;
+  }
+  return <ProjectScope key={id} />;
 }

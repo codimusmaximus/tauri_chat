@@ -19,6 +19,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  ToolSummaryLine,
+  useToolCallSummary,
+} from "@/components/assistant-ui/tool-summary";
+import { useToolDisplay } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
 // Long string values get their own pre-block; shorter scalars render inline
@@ -352,6 +357,7 @@ function ToolFallbackError({
 }
 
 const ToolFallbackImpl: ToolCallMessagePartComponent = ({
+  toolCallId,
   toolName,
   args,
   argsText,
@@ -361,14 +367,25 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
   const isRunning = status?.type === "running";
+  const display = useToolDisplay();
+  const collapsed = display === "collapsed";
 
-  // Auto-open while the model is still streaming args, and keep it open
-  // after the call finishes (so the user can still see what was sent).
-  // An explicit collapse from the user wins from then on.
+  // Expanded mode: auto-open while the model is still streaming args, and
+  // keep it open after the call finishes. Collapsed mode: stay shut and show
+  // a one-line summary instead. An explicit user toggle wins either way.
   const [userOverride, setUserOverride] = useState<boolean | null>(null);
   const everOpenedRef = useRef(false);
   if (isRunning || (argsText?.length ?? 0) > 0) everOpenedRef.current = true;
-  const open = userOverride ?? everOpenedRef.current;
+  const open = userOverride ?? (collapsed ? false : everOpenedRef.current);
+
+  const { summary, pending } = useToolCallSummary({
+    enabled: collapsed && !isCancelled,
+    toolCallId,
+    toolName,
+    args,
+    result,
+    isError: status?.type === "incomplete",
+  });
 
   return (
     <ToolFallbackRoot
@@ -377,6 +394,14 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
       className={cn(isCancelled && "border-muted-foreground/30 bg-muted/30")}
     >
       <ToolFallbackTrigger toolName={toolName} status={status} />
+      {collapsed && !open && !isCancelled && result !== undefined && (
+        <ToolSummaryLine
+          summary={summary}
+          pending={pending}
+          fallback="done"
+          className="mt-1 px-4 pl-10"
+        />
+      )}
       <ToolFallbackContent>
         <ToolFallbackError status={status} />
         <ToolFallbackArgs

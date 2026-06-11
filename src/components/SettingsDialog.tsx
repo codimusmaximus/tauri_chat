@@ -31,6 +31,7 @@ const EMPTY: Settings = {
   model: "",
   systemPrompt: "",
   thinkingBudget: null,
+  toolDisplay: "expanded",
 };
 
 export function SettingsDialog({ open, onClose }: Props) {
@@ -186,6 +187,26 @@ export function SettingsDialog({ open, onClose }: Props) {
             <span className="text-xs text-muted-foreground">
               Anthropic-protocol providers only. Each thread has its own toggle in the composer
               that overrides this default.
+            </span>
+          </Field>
+
+          <Field label="Tool call display">
+            <select
+              value={settings.toolDisplay}
+              onChange={(e) =>
+                update("toolDisplay", e.target.value as Settings["toolDisplay"])
+              }
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="expanded">Expanded (full code and output)</option>
+              <option value="collapsed">
+                Collapsed (one-line summary{config?.smallModel ? ` via ${config.smallModel}` : ""})
+              </option>
+            </select>
+            <span className="text-xs text-muted-foreground">
+              {config?.smallModel
+                ? `Collapsed summaries are written by the config's small_model (${config.smallModel}).`
+                : "Set \"small_model\" in ai-playground.json to get AI-written summaries; without it, collapsed cards show a mechanical one-liner."}
             </span>
           </Field>
 

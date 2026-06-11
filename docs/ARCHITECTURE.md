@@ -2,7 +2,7 @@
 
 Tauri desktop app for chatting with Claude, with persisted threads, text/code file attachments, and a Pyodide-backed `run_python` tool that the model can call to analyse uploaded data and produce matplotlib plots.
 
-> Planned next: the workspace/artifact side panel — see [WORKSPACE_PANEL.md](WORKSPACE_PANEL.md) for the design (viewers, dual user/LLM display control, extension architecture).
+> The workspace panel (phase 1) and the Project model (project = chats + shared folder) are implemented — see [WORKSPACE_PANEL.md](WORKSPACE_PANEL.md) for the design (viewers, dual user/LLM display control, extension architecture, projects) and [WORKSPACE_PANEL_TESTS.md](WORKSPACE_PANEL_TESTS.md) for acceptance scenarios. Note: this doc's diagrams predate the panel; the workspace is now project-scoped, not thread-scoped.
 
 ## Stack
 

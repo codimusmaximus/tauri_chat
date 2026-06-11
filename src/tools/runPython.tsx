@@ -7,19 +7,26 @@ import {
 import {
   ChevronDown,
   ChevronRight,
+  CircleX,
   Download,
   FileText,
   Loader2,
+  Play,
   TerminalSquare,
   Trash2,
 } from "lucide-react";
 
+import {
+  ToolSummaryLine,
+  useToolCallSummary,
+} from "@/components/assistant-ui/tool-summary";
 import {
   runPython,
   type FileChange,
   type NamespaceVar,
   type PythonRunResult,
 } from "@/lib/pyodide";
+import { useToolDisplay } from "@/lib/settings";
 import { getCurrentThreadId } from "@/lib/thinking";
 import * as ws from "@/lib/workspace";
 import { cn } from "@/lib/utils";
@@ -82,7 +89,7 @@ export const RunPythonTool = makeAssistantTool<Args, PythonRunResult>({
 
 export const RunPythonToolUI = makeAssistantToolUI<Args, PythonRunResult>({
   toolName: "run_python",
-  render: ({ args, result, isError, status }) => {
+  render: ({ toolCallId, args, result, isError, status }) => {
     // `args.code` is the progressively-decoded prefix while the model is
     // still streaming the tool call (see chatAdapter's toolUseInputDelta
     // handler). `propStatus.code` tells us whether the field is still
@@ -90,14 +97,19 @@ export const RunPythonToolUI = makeAssistantToolUI<Args, PythonRunResult>({
     const { propStatus } = useToolArgsStatus<Args>();
     const code = args?.code ?? "";
     const streaming = propStatus.code === "streaming";
-    // DIAG: remove once streaming is verified end-to-end
-    console.info("[run_python render]", {
-      hasCode: typeof args?.code === "string",
-      codeLen: code.length,
-      streaming,
-      propStatus,
-      status: status.type,
-    });
+    const display = useToolDisplay();
+    if (display === "collapsed") {
+      return (
+        <CollapsedRunPython
+          toolCallId={toolCallId}
+          code={code}
+          streaming={streaming}
+          result={result}
+          isError={isError}
+          status={status}
+        />
+      );
+    }
     return (
       <RunPythonView
         code={code}
@@ -109,6 +121,99 @@ export const RunPythonToolUI = makeAssistantToolUI<Args, PythonRunResult>({
     );
   },
 });
+
+/** Mechanical fallback line when no small_model is configured. */
+function describeRunResult(result: unknown, isError?: boolean): string {
+  if (isError) return "failed";
+  if (!isRunResult(result)) return "done";
+  const bits: string[] = [];
+  if (result.figures.length > 0)
+    bits.push(`${result.figures.length} figure${result.figures.length === 1 ? "" : "s"}`);
+  const files = result.files.added.length + result.files.modified.length;
+  if (files > 0) bits.push(`${files} file${files === 1 ? "" : "s"} written`);
+  if (result.stderr.length > 0) bits.push("stderr output");
+  if (result.stdout.length > 0) bits.push(`${result.stdout.length} chars stdout`);
+  return bits.length > 0 ? `ran Python — ${bits.join(", ")}` : "ran Python";
+}
+
+function CollapsedRunPython({
+  toolCallId,
+  code,
+  streaming,
+  result,
+  isError,
+  status,
+}: {
+  toolCallId: string;
+  code: string;
+  streaming: boolean;
+  result: unknown;
+  isError?: boolean;
+  status: Status;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const running = status.type === "running";
+  const { summary, pending } = useToolCallSummary({
+    enabled: !expanded,
+    toolCallId,
+    toolName: "run_python",
+    // The code, not the whole result blob — keeps the summary prompt small.
+    args: { code: code.slice(0, 1500) },
+    result: isRunResult(result)
+      ? {
+          stdout: result.stdout.slice(0, 1500),
+          stderr: result.stderr.slice(0, 500),
+          figures: result.figures.length,
+          files: result.files,
+          namespace: result.namespace,
+        }
+      : result,
+    isError,
+  });
+
+  if (expanded) {
+    return (
+      <RunPythonView
+        code={code}
+        streaming={streaming}
+        result={result}
+        isError={isError}
+        status={status}
+        onCollapse={() => setExpanded(false)}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setExpanded(true)}
+      className="my-2 flex w-full items-center gap-2 rounded-lg border bg-card px-3 py-2 text-left text-xs hover:bg-muted/50"
+    >
+      {running ? (
+        <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+      ) : isError ? (
+        <CircleX className="size-3.5 shrink-0 text-destructive" />
+      ) : (
+        <Play className="size-3.5 shrink-0 text-muted-foreground" />
+      )}
+      <span className="shrink-0 font-medium">python</span>
+      {running ? (
+        <span className="shimmer min-w-0 flex-1 truncate text-muted-foreground">
+          {code ? code.split("\n")[0] : "running…"}
+        </span>
+      ) : (
+        <ToolSummaryLine
+          summary={summary}
+          pending={pending}
+          fallback={describeRunResult(result, isError)}
+          className="min-w-0 flex-1"
+        />
+      )}
+      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
 
 type Status = { type: string; reason?: string };
 
@@ -135,12 +240,15 @@ function RunPythonView({
   result,
   isError,
   status,
+  onCollapse,
 }: {
   code: string;
   streaming: boolean;
   result: unknown;
   isError?: boolean;
   status: Status;
+  /** Present in collapsed display mode: shrink back to the one-line card. */
+  onCollapse?: () => void;
 }) {
   const running = status.type === "running";
   // Auto-open the code panel the first time we see characters streaming, and
@@ -154,26 +262,37 @@ function RunPythonView({
 
   return (
     <div className="my-2 rounded-lg border bg-card text-card-foreground">
-      <button
-        onClick={() => setUserOverride(!codeOpen)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium hover:bg-muted/50"
-      >
-        {codeOpen ? (
-          <ChevronDown className="size-3.5" />
-        ) : (
-          <ChevronRight className="size-3.5" />
-        )}
-        <TerminalSquare className="size-3.5 text-muted-foreground" />
-        <span>run_python</span>
-        <span
-          className={cn(
-            "ml-auto text-[10px] uppercase tracking-wide",
-            running ? "text-amber-500" : "text-muted-foreground",
-          )}
+      <div className="flex w-full items-center text-xs font-medium">
+        <button
+          onClick={() => setUserOverride(!codeOpen)}
+          className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left hover:bg-muted/50"
         >
-          {running ? "running" : status.type}
-        </span>
-      </button>
+          {codeOpen ? (
+            <ChevronDown className="size-3.5" />
+          ) : (
+            <ChevronRight className="size-3.5" />
+          )}
+          <TerminalSquare className="size-3.5 text-muted-foreground" />
+          <span>run_python</span>
+          <span
+            className={cn(
+              "ml-auto text-[10px] uppercase tracking-wide",
+              running ? "text-amber-500" : "text-muted-foreground",
+            )}
+          >
+            {running ? "running" : status.type}
+          </span>
+        </button>
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            className="shrink-0 px-2 py-2 text-[10px] text-muted-foreground hover:bg-muted/50"
+          >
+            collapse
+          </button>
+        )}
+      </div>
 
       {codeOpen && (
         <pre className="max-h-96 overflow-auto border-t bg-muted/30 px-3 py-2 text-xs leading-relaxed">

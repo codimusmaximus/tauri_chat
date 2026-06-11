@@ -1,10 +1,11 @@
 # Workspace Panel — Design
 
-Status: **design approved, not yet implemented.** This documents the target
-architecture before phase 1 starts. See [Phasing](#phasing) for the build order,
+Status: **phase 1 implemented** (host, three core viewers, dual-driver focus
+rules, history, file browser, projects). Phases 2–4 pending. See
+[Phasing](#phasing) for the build order,
 [WORKSPACE_PANEL_TESTS.md](WORKSPACE_PANEL_TESTS.md) for the acceptance
 scenarios and test fixtures, and [ARCHITECTURE.md](ARCHITECTURE.md) for the
-current app structure this builds on.
+app structure this builds on.
 
 ## Problem
 
@@ -21,11 +22,42 @@ list in a popover. For the target use cases —
 the data being examined needs a persistent, interactive surface that lives
 *next to* the conversation, not inside it.
 
+## Structure — Project = chats + folder
+
+The top-level unit is a **project** (`src/lib/projects.ts`). A project owns:
+
+- **Chats** — the sidebar's thread list is filtered to the current project;
+  new chats are assigned to it. A project switcher sits at the top of the
+  sidebar.
+- **One shared folder** — the workspace. Every chat in a project reads and
+  writes the same files (`$APPDATA/workspace/<projectId>/` on disk). What one
+  chat's `run_python` produced, another chat can analyze. Projects are
+  isolated from each other; deleting a chat never deletes files.
+
+Layout: **left sidebar** = project switcher + chats + the **Files tree**
+(live view of the project folder; click a file to preview). **Right panel** =
+the viewer. Per-chat state stays per chat: the Python namespace, the thinking
+toggle, and the panel's view history (two chats in one project can be looking
+at different files).
+
+```
+┌─ left sidebar ──────┐┌─ chat ─────────────┐┌─ right panel ────────┐
+│ [Project ▾]  ⚙      ││                    ││ ◀ ▶ sales.csv  📌 ⤓ ✕│
+│ ─ chats ─────────── ││   conversation     ││                      │
+│  Thread A           ││   + tool cards     ││   file PREVIEW       │
+│  Thread B           ││                    ││   (table/hex/html/…) │
+│ ─ Files (7) ─────── ││                    ││                      │
+│  ▾ forensics        ││                    ││                      │
+│     msgstore.db     ││                    ││                      │
+│     contacts.json   ││                    ││                      │
+└─────────────────────┘└────────────────────┘└──────────────────────┘
+```
+
 ## Core concept — everything is a file
 
-A **resizable side panel** next to the chat renders **workspace files**. There
-is no separate "artifact store": the model produces files (it already does,
-via `run_python` / `write_file`), and the panel knows how to display each kind
+The **resizable right panel** renders **workspace files**. There is no
+separate "artifact store": the model produces files (it already does, via
+`run_python` / `write_file`), and the panel knows how to display each kind
 through pluggable **viewers**. The three launch modes:
 
 | Mode | Viewer | File types |
@@ -34,7 +66,7 @@ through pluggable **viewers**. The three launch modes:
 | Display excel/table | table viewer | `.csv` `.tsv`, `.xlsx` (sheet tabs), `.db` `.sqlite` (table list); virtualized rows, sort, filter, search, column stats |
 | Custom HTML | html viewer | any `.html`, rendered in the same hardened sandbox `show_html` uses (`allow-scripts`, no same-origin, no network) |
 
-Because artifacts are files, they persist with the thread (existing
+Because artifacts are files, they persist with the project (existing
 `workspaceDisk.ts` mirroring), are save-as-able, can be iterated on by the
 model (`update_file`), and any file can be opened by any capable viewer (a
 graph JSON still opens in the file viewer).
@@ -73,7 +105,7 @@ host.panel.open(path, {
 ```
 
 No component swaps panel state directly. This keeps history, focus rules, and
-per-thread persistence in one place.
+persistence in one place.
 
 ### Routing table — everything that changes the display
 
@@ -85,7 +117,7 @@ per-thread persistence in one place.
 | User clicks a chat card | user | reopens that artifact with the card's saved viewer + options |
 | User clicks a `workspace:` link in chat markdown | user | panel opens the linked file |
 | User clicks a link inside an HTML doc/artifact | user | sandbox bridge → host validates → panel opens (see below) |
-| User clicks a file in the workspace file list | user | panel opens with the highest-bidding viewer |
+| User clicks a file in the sidebar Files tree (or the composer's workspace popover) | user | panel opens with the highest-bidding viewer |
 | User uploads a file | user | auto-opens (single-file upload only) |
 | User uses back/forward in the panel header | user | navigates the history stack |
 
@@ -103,11 +135,13 @@ per-thread persistence in one place.
 
 ### History
 
-Per-thread navigation stack with back/forward, exactly like a browser tab.
+Per-chat navigation stack with back/forward, exactly like a browser tab.
 An LLM push never loses the user's place; the user's exploration never erases
 what the model showed. Entries are `{path, viewerId, options}` — cheap,
-serializable, persisted with the thread so reopening a chat restores the
-panel.
+serializable, persisted (panel.json) so reopening a chat restores the panel.
+The file-browser tree (visibility, folder expansion) is a separate state
+slice from the history — what's *displayed* and what's *browsable* evolve
+independently.
 
 ### Links
 
@@ -138,7 +172,7 @@ flowchart LR
   V[validate path<br/>normalizePath + exists]
   O["host.panel.open(path, {viewer, options, source})"]
   F{focus rules<br/>user wins; llm wins during run<br/>unless user took the wheel}
-  H[(history stack<br/>per thread, persisted)]
+  H[(history stack<br/>per chat, persisted)]
   P[panel renders via<br/>highest-bidding viewer]
 
   T1 --> O
@@ -163,7 +197,7 @@ src/
     panel.tsx                #   shell: header, viewer slot, resize/collapse
     registry.ts              #   pickViewer(file) — asks each extension to bid
     host.ts                  #   the ExtensionHost API handed to viewers
-    state.ts                 #   per-thread panel state (thinking.ts pattern)
+    state.ts                 #   per-chat panel state + browser slice
     types.ts                 #   WorkspaceExtension, ViewerProps — the contract
   extensions/
     index.ts                 # THE manifest — one import + one entry per extension
@@ -281,12 +315,14 @@ What the contract buys:
 
 ## Phasing
 
-1. **Host + contract + the three core viewers as the first three extensions.**
-   Panel shell, registry, history + focus rules, `extensions/index.ts`
-   manifest. File viewer (text/code/image; hex can stub to "binary — N bytes,
-   sha256"), table viewer for CSV (virtualized), html viewer (move the
-   sandbox out of `showHtml.tsx` into the host). Open-from-card, file list,
-   and `workspace:` links in markdown.
+1. ✅ **Host + contract + the three core viewers as the first three
+   extensions** — shipped, plus more than originally scoped: full hex viewer
+   with SHA-256 (not a stub), the Project model (project = chats + shared
+   folder), the sidebar Files tree, Add files / Add folder pickers (the only
+   way binaries get in — the chat attachment adapter is text-only), the
+   floating panel toggle, and per-chat panel persistence (panel.json).
+   Open-from-card, file tree, and `workspace:` links in markdown all route
+   through `panel.open`.
 2. **xlsx sheets + sqlite tables** in the table viewer; `open_in_panel` tool;
    the iframe link bridge.
 3. **Artifact polish:** show_html → durable files + versioning, *Ask about

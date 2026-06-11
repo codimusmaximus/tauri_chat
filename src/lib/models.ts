@@ -70,6 +70,8 @@ export type ProviderInfo = {
 export type ConfigInfo = {
   path: string | null;
   defaultModel: string | null;
+  /** Cheap model for auxiliary calls (tool-call summaries); null when unset. */
+  smallModel: string | null;
   providers: ProviderInfo[];
 };
 

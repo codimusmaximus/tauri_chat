@@ -9,6 +9,7 @@
     "store:default",
     "dialog:default",
     "dialog:allow-save",
+    "dialog:allow-open",
     "fs:default",
     {
       "identifier": "fs:allow-write-file",
@@ -16,14 +17,11 @@
     },
     {
       "identifier": "fs:allow-read-file",
-      "allow": [{ "path": "$APPDATA/workspace/**" }]
+      "allow": [{ "path": "**" }]
     },
     {
       "identifier": "fs:allow-read-dir",
-      "allow": [
-        { "path": "$APPDATA/workspace" },
-        { "path": "$APPDATA/workspace/**" }
-      ]
+      "allow": [{ "path": "**" }]
     },
     {
       "identifier": "fs:allow-mkdir",

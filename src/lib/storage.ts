@@ -57,8 +57,9 @@ export async function deleteThread(id: string): Promise<void> {
   await store.delete(messagesKey(id));
   await store.delete(headKey(id));
   await store.save();
-  // Files live in $APPDATA/workspace/<id>/ — drop them too so deleting a
-  // chat reclaims its file storage.
+  // Workspaces are project-scoped now, so this only cleans up legacy
+  // per-thread dirs ($APPDATA/workspace/<threadId>/) from before projects.
+  // Project folders use project ids and are never hit by a thread delete.
   await deleteThreadWorkspace(id);
 }
 

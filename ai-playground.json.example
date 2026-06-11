@@ -1,5 +1,6 @@
 {
   "model": "litellm/default-model",
+  "small_model": "litellm/gemma-4-e4b-it",
   "provider": {
     "litellm": {
       "name": "LiteLLM",
@@ -17,8 +18,12 @@
         "apiKey": "{env:ANTHROPIC_API_KEY}"
       },
       "models": {
-        "claude-sonnet-4-6": { "name": "Claude Sonnet 4.6" },
-        "claude-haiku-4-5-20251001": { "name": "Claude Haiku 4.5" }
+        "claude-sonnet-4-6": {
+          "name": "Claude Sonnet 4.6"
+        },
+        "claude-haiku-4-5-20251001": {
+          "name": "Claude Haiku 4.5"
+        }
       }
     }
   }

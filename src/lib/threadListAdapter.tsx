@@ -20,6 +20,13 @@ import {
   upsertThread,
   type StoredThread,
 } from "./storage";
+import {
+  assignThread,
+  ensureProjectsLoaded,
+  getCurrentProjectId,
+  projectOfThread,
+  removeThread,
+} from "./projects";
 import { TextFileAttachmentAdapter } from "./attachments";
 
 function deriveTitle(message: ExportedMessageRepositoryItem["message"]): string {
@@ -91,13 +98,20 @@ export function useTauriThreadListAdapter(): RemoteThreadListAdapter {
   return useMemo<RemoteThreadListAdapter>(
     () => ({
       async list() {
+        // Chats are grouped by project: only the current project's threads
+        // show in the sidebar. The runtime remounts on project switch (see
+        // App.tsx), which re-runs this list.
+        await ensureProjectsLoaded();
+        const project = getCurrentProjectId();
         const threads = await listThreads();
         return {
-          threads: threads.map((t) => ({
-            status: t.status,
-            remoteId: t.id,
-            title: t.title,
-          })),
+          threads: threads
+            .filter((t) => projectOfThread(t.id) === project)
+            .map((t) => ({
+              status: t.status,
+              remoteId: t.id,
+              title: t.title,
+            })),
         };
       },
 
@@ -113,6 +127,7 @@ export function useTauriThreadListAdapter(): RemoteThreadListAdapter {
           };
           await upsertThread(t);
         }
+        assignThread(threadId, getCurrentProjectId());
         return { remoteId: threadId, externalId: undefined };
       },
 
@@ -133,6 +148,7 @@ export function useTauriThreadListAdapter(): RemoteThreadListAdapter {
       },
       async delete(threadId) {
         await deleteThread(threadId);
+        removeThread(threadId);
       },
 
       async generateTitle(_threadId, messages) {

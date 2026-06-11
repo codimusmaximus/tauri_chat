@@ -1,12 +1,13 @@
 // In-browser workspace store: a flat namespace of files identified by
-// absolute paths under "/". Scoped per chat thread — each thread has its
-// own isolated set of files. Backed by `$APPDATA/workspace/<threadId>/` on
-// disk via `workspaceDisk.ts`.
+// absolute paths under "/". Scoped per PROJECT — every chat in a project
+// shares one folder (see lib/projects.ts). Backed by
+// `$APPDATA/workspace/<projectId>/` on disk via `workspaceDisk.ts`.
 //
-// Lifecycle: call `switchThread(id)` whenever the active thread changes
-// (CurrentThreadBinder does this). Mutations mirror to disk best-effort
-// (async, fire-and-forget; failures are logged but don't block the UI)
-// using the currently active thread id.
+// Lifecycle: call `switchThread(scopeId)` with the current project id
+// whenever it changes (CurrentThreadBinder does this; the function name
+// predates projects). Mutations mirror to disk best-effort (async,
+// fire-and-forget; failures are logged but don't block the UI) using the
+// currently active scope id.
 
 import { createPatch } from "diff";
 

@@ -57,6 +57,11 @@ pub struct AppConfig {
     /// unambiguous). Used when the frontend doesn't specify one.
     #[serde(default)]
     pub model: Option<String>,
+    /// Cheap/fast model for auxiliary calls (tool-call summaries, titles),
+    /// same `provider/model-id` format. Optional — features that need it
+    /// degrade gracefully when unset.
+    #[serde(default, alias = "smallModel")]
+    pub small_model: Option<String>,
     #[serde(default)]
     pub provider: BTreeMap<String, ProviderConfig>,
 }
@@ -261,6 +266,7 @@ fn env_fallback() -> AppConfig {
     }
     AppConfig {
         model: get("AI_PLAYGROUND_MODEL"),
+        small_model: get("AI_PLAYGROUND_SMALL_MODEL"),
         provider,
     }
 }

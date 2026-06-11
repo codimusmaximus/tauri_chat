@@ -11,7 +11,7 @@ import { FileTextIcon, Link2Icon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ExtensionHost, FileMeta, ViewerPlugin, ViewerProps } from "@/workspace/types";
 
-import { linksTo, noteName, preprocessWikilinks, resolveNote } from "./wikilinks";
+import { linksTo, noteName, preprocessWikilinks, resolveNote } from "@/lib/wikilinks";
 
 function MarkdownViewer({ path, host }: ViewerProps) {
   const [tick, setTick] = useState(0);

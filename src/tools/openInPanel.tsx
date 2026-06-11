@@ -20,9 +20,10 @@ const PARAMETERS = {
     },
     viewer: {
       type: "string",
-      enum: ["table", "markdown", "html", "file"],
+      enum: ["table", "markdown", "graph", "html", "file"],
       description:
-        "Optional viewer override. Default: best match for the file type (csv→table, md→markdown note with wikilinks, html→sandboxed page, anything else→file/hex).",
+        "Optional viewer override. Default: best match for the file type (csv→table, md→markdown note with wikilinks, *.graph.json→graph, html→sandboxed page, anything else→file/hex). " +
+        "Pass 'graph' with any .md path to show the whole notes network instead of the note text.",
     },
   },
   required: ["path"],

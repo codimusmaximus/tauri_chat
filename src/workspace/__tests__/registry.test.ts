@@ -24,10 +24,19 @@ describe("viewer bidding", () => {
     expect(pickViewer(file("/report.html", "text/html"))?.id).toBe("html");
   });
 
-  it("markdown viewer wins .md, file viewer stays as fallback", () => {
+  it("markdown viewer wins .md; graph and file viewer are open-as options", () => {
     const md = file("/notes/Jonas Berg.md", "text/markdown");
     expect(pickViewer(md)?.id).toBe("markdown");
-    expect(candidateViewers(md).map((v) => v.id)).toEqual(["markdown", "file"]);
+    expect(candidateViewers(md).map((v) => v.id)).toEqual([
+      "markdown",
+      "graph",
+      "file",
+    ]);
+  });
+
+  it("graph viewer wins .graph.json over the json file viewer", () => {
+    const g = file("/contacts.graph.json", "application/json");
+    expect(pickViewer(g)?.id).toBe("graph");
   });
 
   it("file viewer takes images and json", () => {

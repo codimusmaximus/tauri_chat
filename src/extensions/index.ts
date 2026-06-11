@@ -9,6 +9,7 @@
 import type { WorkspaceExtension } from "@/workspace/types";
 
 import { fileViewerExtension } from "./file-viewer";
+import { graphExtension } from "./graph";
 import { htmlExtension } from "./html";
 import { markdownExtension } from "./markdown";
 import { tableExtension } from "./table";
@@ -17,6 +18,7 @@ export const EXTENSIONS: WorkspaceExtension[] = [
   // Order is presentation order in "open as…"; selection is by bid score.
   tableExtension,
   markdownExtension,
+  graphExtension,
   htmlExtension,
   fileViewerExtension,
 ];

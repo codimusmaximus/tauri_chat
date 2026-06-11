@@ -327,9 +327,16 @@ What the contract buys:
    the iframe link bridge.
 3. **Artifact polish:** show_html → durable files + versioning, *Ask about
    selection*, provenance metadata, SQL box.
-4. **First true plugin: network graph** (`show_graph` + sigma.js viewer over
-   node-link JSON). By now a template-copy exercise — that's the proof the
-   architecture worked.
+4. ✅ **First true plugin: network graph** (`src/extensions/graph/`) —
+   shipped dependency-free (own force layout, SVG render) instead of
+   sigma.js. Two sources: any `.md` opened with the Graph viewer ("open
+   as…", or `open_in_panel({viewer: "graph"})`) renders the whole notes
+   wikilink network (ghost nodes for missing notes, click to open, hover
+   highlights neighbors); `*.graph.json` files (networkx
+   `node_link_data`) open in it automatically. It proved the
+   architecture: one folder + one manifest line, no host changes.
+   Selection→chat-context for graph nodes lands with phase 3's "Ask
+   about selection".
 
 ## Decisions taken / still open
 

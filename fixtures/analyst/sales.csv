@@ -1,0 +1,604 @@
+order_id,order_date,region,product,category,quantity,unit_price,total_nok,customer_id
+10001,2026-05-11,west,Water filter,Equipment,-2,449.00,-898.00,
+10002,2026-05-11,West,Trekking poles,Equipment,2,549.00,1098.00,C0158
+10003,2026-05-02,North,Water filter,Equipment,3,449.00,1347.00,C0027
+10004,2026-05-01,North,Rain poncho,Clothing,3,299.00,897.00,C0081
+10005,2026-05-18,East,Sleeping bag,Equipment,1,1199.00,1199.00,C0114
+10006,2026-05-30,East,Thermal jacket,Clothing,2,1499.00,2998.00,C0177
+10007,2026-05-11,South,Camping stove,Equipment,2,699.00,1398.00,C0062
+10008,2026-05-24,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0026
+10009,2026-05-12,East,Water filter,Equipment,2,449.00,898.00,C0025
+10010,2026-05-20,East,Sleeping bag,Equipment,3,1199.00,3597.00,C0056
+10011,2026-05-15,West,Hiking boots,Footwear,4,1899.00,7596.00,C0155
+10012,2026-05-11,South,Trail socks 3pk,Clothing,4,199.00,796.00,C0143
+10013,2026-05-28,North,Camping stove,Equipment,2,699.00,1398.00,C0124
+10014,2026-05-10,South,Water filter,Equipment,1,449.00,449.00,C0156
+10015,2026-05-04,West,Sleeping bag,Equipment,2,1199.00,2398.00,C0065
+10016,2026-05-30,West,Trekking poles,Equipment,1,549.00,549.00,C0004
+10017,2026-05-30,North,Trekking poles,Equipment,3,549.00,1647.00,C0020
+10018,2026-05-09,West,Wool base layer,Clothing,2,599.00,1198.00,C0112
+10019,2026-05-12,East,Thermal jacket,Clothing,2,1499.00,2998.00,C0165
+10020,2026-05-19,East,Rain poncho,Clothing,3,299.00,897.00,C0006
+10021,2026-05-18,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0178
+10022,2026-05-06,South,Rain poncho,Clothing,1,299.00,299.00,C0026
+10023,2026-05-05,West,Wool base layer,Clothing,1,599.00,599.00,C0028
+10024,2026-05-09,North,Thermal jacket,Clothing,3,1499.00,4497.00,C0107
+10025,2026-05-03,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0036
+10026,2026-05-06,West,Trekking poles,Equipment,4,549.00,2196.00,C0052
+10027,2026-05-24,West,Rain poncho,Clothing,2,299.00,598.00,C0145
+10028,2026-05-18,South,Hiking boots,Footwear,1,1899.00,1899.00,C0140
+10029,2026-05-11,South,Thermal jacket,Clothing,2,1499.00,2998.00,C0016
+10030,2026-05-12,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0014
+10031,2026-05-27,South,Trail socks 3pk,Clothing,1,199.00,199.00,C0141
+10032,2026-05-18,North,Trail socks 3pk,Clothing,2,199.00,398.00,C0145
+10033,2026-05-16,North,Trekking poles,Equipment,1,549.00,549.00,C0106
+10034,2026-05-13,West,Trail socks 3pk,Clothing,2,199.00,398.00,C0154
+10035,2026-05-05,West,Trekking poles,Equipment,1,549.00,549.00,C0168
+10036,2026-05-24,North,Thermal jacket,Clothing,2,1499.00,2998.00,C0074
+10037,2026-05-24,North,Rain poncho,Clothing,2,299.00,598.00,C0063
+10038,2026-05-11,West,Camping stove,Equipment,1,699.00,699.00,C0006
+10039,2026-05-18,East,Rain poncho,Clothing,2,299.00,598.00,C0164
+10040,2026-05-17,South,Thermal jacket,Clothing,2,1499.00,2998.00,C0174
+10041,2026-05-09,West,Trail socks 3pk,Clothing,2,199.00,398.00,C0099
+10042,2026-05-03,West,Hiking boots,Footwear,2,1899.00,3798.00,C0138
+10043,2026-05-23,East,Camping stove,Equipment,2,699.00,1398.00,C0106
+10044,2026-05-24,North,Sleeping bag,Equipment,3,1199.00,3597.00,C0027
+10045,2026-05-16,East,Trail socks 3pk,Clothing,2,199.00,398.00,C0138
+10046,2026-05-26,North,Hiking boots,Footwear,4,1899.00,7596.00,C0160
+10047,2026-05-23,East,Camping stove,Equipment,1,699.00,699.00,C0150
+10048,2026-05-27,East,Water filter,Equipment,3,449.00,1347.00,C0066
+10049,2026-05-07,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0114
+10050,2026-05-29,North,Rain poncho,Clothing,1,299.00,299.00,C0040
+10051,2026-05-18,West,Thermal jacket,Clothing,1,1499.00,1499.00,C0118
+10052,2026-05-16,East,Wool base layer,Clothing,4,599.00,2396.00,C0076
+10053,2026-05-04,West,Hiking boots,Footwear,1,1899.00,1899.00,C0087
+10054,2026-05-16,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0081
+10055,2026-05-17,West,Wool base layer,Clothing,3,599.00,1797.00,C0153
+10056,2026-05-19,West,Wool base layer,Clothing,3,599.00,1797.00,C0158
+10057,2026-05-18,North,Water filter,Equipment,4,449.00,1796.00,C0047
+10058,2026-05-19,North,Headlamp,Equipment,2,349.00,698.00,C0125
+10059,2026-05-13,South,Sleeping bag,Equipment,2,1199.00,2398.00,C0154
+10060,2026-05-13,North,Wool base layer,Clothing,1,599.00,599.00,C0144
+10061,2026-05-13,West,Water filter,Equipment,2,449.00,898.00,C0162
+10062,2026-05-12,West,Hiking boots,Footwear,2,1899.00,3798.00,C0027
+10063,2026-05-03,North,Water filter,Equipment,2,449.00,898.00,C0159
+10064,2026-05-06,West,Rain poncho,Clothing,2,299.00,598.00,C0153
+10065,2026-05-26,East,Water filter,Equipment,2,449.00,898.00,C0111
+10066,2026-05-23,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0020
+10067,2026-05-05,North,Rain poncho,Clothing,1,299.00,299.00,C0065
+10068,2026-05-15,North,Hiking boots,Footwear,1,1899.00,1899.00,C0102
+10069,2026-05-20,South,Hiking boots,Footwear,2,1899.00,3798.00,C0133
+10070,2026-05-20,East,Trekking poles,Equipment,1,549.00,549.00,C0129
+10071,2026-05-19,East,Trekking poles,Equipment,1,549.00,549.00,C0046
+10072,2026-05-15,West,Sleeping bag,Equipment,2,1199.00,2398.00,C0002
+10073,2026-05-19,South,Water filter,Equipment,2,449.00,898.00,C0161
+10074,2026-05-30,North,Camping stove,Equipment,4,699.00,2796.00,C0087
+10075,2026-05-03,South,Wool base layer,Clothing,1,599.00,599.00,C0047
+10076,2026-05-03,South,Trekking poles,Equipment,1,549.00,549.00,C0020
+10077,2026-05-04,East,Wool base layer,Clothing,2,599.00,1198.00,C0032
+10078,2026-05-30,South,Trail socks 3pk,Clothing,2,199.00,398.00,C0174
+10079,2026-05-28,East,Hiking boots,Footwear,3,1899.00,5697.00,C0027
+10080,2026-05-02,East,Trekking poles,Equipment,1,549.00,549.00,C0024
+10081,2026-05-26,East,Water filter,Equipment,2,449.00,898.00,C0134
+10082,2026-05-16,West,Rain poncho,Clothing,2,299.00,598.00,C0126
+10083,2026-05-02,West,Camping stove,Equipment,1,699.00,699.00,C0026
+10084,2026-05-14,North,Wool base layer,Clothing,1,599.00,599.00,C0086
+10085,2026-05-14,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0172
+10086,2026-05-13,North,Trekking poles,Equipment,2,549.00,1098.00,C0059
+10087,2026-05-07,West,Thermal jacket,Clothing,2,1499.00,2998.00,C0084
+10088,2026-05-28,East,Headlamp,Equipment,4,349.00,1396.00,C0019
+10089,2026-05-02,North,Wool base layer,Clothing,1,599.00,599.00,C0165
+10090,2026-05-19,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0050
+10091,2026-05-17,South,Camping stove,Equipment,1,699.00,699.00,C0052
+10092,2026-05-30,East,Wool base layer,Clothing,1,599.00,599.00,C0155
+10093,2026-05-21,West,Water filter,Equipment,1,449.00,449.00,C0108
+10094,2026-05-11,North,Rain poncho,Clothing,1,299.00,299.00,C0145
+10095,2026-05-22,East,Rain poncho,Clothing,1,299.00,299.00,C0104
+10096,2026-05-03,South,Thermal jacket,Clothing,2,1499.00,2998.00,C0107
+10097,2026-05-12,East,Hiking boots,Footwear,1,1899.00,1899.00,C0113
+10098,2026-05-27,west,Hiking boots,Footwear,1,1899.00,1899.00,C0069
+10099,2026-05-03,South,Headlamp,Equipment,1,349.00,349.00,C0109
+10100,2026-05-15,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0030
+10101,2026-05-19,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0137
+10102,2026-05-12,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0010
+10103,2026-05-21,East,Wool base layer,Clothing,2,599.00,1198.00,C0138
+10104,2026-05-11,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0080
+10105,2026-05-25,North,Wool base layer,Clothing,1,599.00,599.00,C0009
+10106,2026-05-27,West,Wool base layer,Clothing,1,599.00,599.00,C0119
+10107,2026-05-07,West,Trail socks 3pk,Clothing,3,199.00,597.00,C0131
+10108,2026-05-11,East,Hiking boots,Footwear,1,1899.00,1899.00,C0014
+10109,2026-05-19,West,Rain poncho,Clothing,2,299.00,598.00,C0086
+10110,2026-05-22,West,Trail socks 3pk,Clothing,4,199.00,796.00,C0096
+10111,2026-05-29,South,Water filter,Equipment,2,449.00,898.00,C0076
+10112,2026-05-02,South,Wool base layer,Clothing,3,599.00,1797.00,C0033
+10113,2026-05-18,West,Hiking boots,Footwear,1,1899.00,1899.00,C0110
+10114,2026-05-13,South,Water filter,Equipment,2,449.00,898.00,
+10115,2026-05-24,West,Water filter,Equipment,2,449.00,898.00,C0068
+10116,2026-05-20,North,Headlamp,Equipment,1,349.00,349.00,C0152
+10117,2026-05-08,North,Wool base layer,Clothing,1,599.00,599.00,C0005
+10118,2026-05-05,South,Trekking poles,Equipment,4,549.00,2196.00,C0157
+10119,2026-05-26,West,Trail socks 3pk,Clothing,2,199.00,398.00,C0141
+10120,2026-05-23,North,Rain poncho,Clothing,2,299.00,598.00,C0043
+10121,2026-05-24,South,Wool base layer,Clothing,2,599.00,1198.00,C0060
+10122,2026-05-26,West,Headlamp,Equipment,1,349.00,349.00,C0167
+10123,2026-05-16,West,Wool base layer,Clothing,1,599.00,599.00,C0116
+10124,2026-05-19,West,Thermal jacket,Clothing,2,1499.00,2998.00,C0126
+10125,2026-05-23,East,Camping stove,Equipment,1,699.00,699.00,C0079
+10126,2026-05-13,East,Water filter,Equipment,1,449.00,449.00,C0037
+10127,2026-05-15,North,Hiking boots,Footwear,4,1899.00,7596.00,C0152
+10128,2026-05-02,South,Camping stove,Equipment,3,699.00,2097.00,C0001
+10129,2026-05-09,North,Headlamp,Equipment,2,349.00,698.00,C0106
+10130,2026-05-15,East,Camping stove,Equipment,1,699.00,699.00,C0066
+10131,2026-05-11,South,Hiking boots,Footwear,1,1899.00,1899.00,C0160
+10132,2026-05-27,South,Trail socks 3pk,Clothing,3,199.00,597.00,C0118
+10133,2026-05-22,South,Trekking poles,Equipment,1,549.00,549.00,C0136
+10134,2026-05-12,South,Headlamp,Equipment,1,349.00,349.00,C0139
+10135,2026-05-26,East,Trekking poles,Equipment,4,549.00,2196.00,C0164
+10136,2026-05-25,South,Trekking poles,Equipment,1,549.00,549.00,C0011
+10137,2026-05-12,South,Water filter,Equipment,4,449.00,1796.00,C0126
+10138,2026-05-19,South,Headlamp,Equipment,4,349.00,1396.00,C0104
+10139,2026-05-25,East,Thermal jacket,Clothing,2,1499.00,2998.00,C0141
+10140,2026-05-28,North,Hiking boots,Footwear,1,1899.00,1899.00,C0036
+10141,2026-05-26,South,Trekking poles,Equipment,3,549.00,1647.00,C0071
+10142,2026-05-19,East,Hiking boots,Footwear,1,1899.00,1899.00,C0031
+10143,2026-05-12,East,Trekking poles,Equipment,1,549.00,549.00,C0065
+10144,2026-05-30,North,Camping stove,Equipment,2,699.00,1398.00,C0159
+10145,2026-05-07,East,Rain poncho,Clothing,4,299.00,1196.00,C0030
+10146,2026-05-05,East,Headlamp,Equipment,4,349.00,1396.00,C0088
+10147,2026-05-09,North,Trail socks 3pk,Clothing,1,199.00,199.00,C0070
+10148,2026-05-19,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0127
+10149,2026-05-03,South,Thermal jacket,Clothing,3,1499.00,4497.00,C0028
+10150,2026-05-27,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0049
+10151,2026-05-03,North,Sleeping bag,Equipment,2,1199.00,2398.00,C0143
+10152,2026-05-31,East,Trail socks 3pk,Clothing,-1,199.00,-199.00,C0031
+10153,2026-05-04,South,Camping stove,Equipment,2,699.00,1398.00,C0031
+10154,2026-05-20,East,Trekking poles,Equipment,3,549.00,1647.00,C0146
+10155,2026-05-22,South,Rain poncho,Clothing,4,299.00,1196.00,C0016
+10156,2026-05-10,North,Water filter,Equipment,1,449.00,449.00,C0020
+10157,2026-05-09,West,Trekking poles,Equipment,1,549.00,549.00,C0073
+10158,2026-05-10,East,Trekking poles,Equipment,1,549.00,549.00,C0147
+10159,2026-05-20,South,Wool base layer,Clothing,4,599.00,2396.00,C0049
+10160,2026-05-08,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0156
+10161,2026-05-10,East,Sleeping bag,Equipment,1,1199.00,1199.00,C0130
+10162,2026-05-06,South,Camping stove,Equipment,1,699.00,699.00,C0041
+10163,2026-05-21,North,Rain poncho,Clothing,1,299.00,299.00,C0101
+10164,2026-05-30,North,Rain poncho,Clothing,1,299.00,299.00,C0164
+10165,2026-05-22,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0178
+10166,2026-05-07,East,Water filter,Equipment,1,449.00,449.00,C0157
+10167,2026-05-12,South,Rain poncho,Clothing,1,299.00,299.00,C0062
+10168,2026-05-06,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0056
+10169,2026-05-22,East,Rain poncho,Clothing,1,299.00,299.00,C0003
+10170,2026-05-20,West,Trail socks 3pk,Clothing,2,199.00,398.00,C0136
+10171,2026-05-29,North,Rain poncho,Clothing,2,299.00,598.00,C0022
+10172,2026-05-22,South,Water filter,Equipment,2,449.00,898.00,C0064
+10173,2026-05-02,North,Rain poncho,Clothing,2,299.00,598.00,C0143
+10174,2026-05-02,West,Trekking poles,Equipment,2,549.00,1098.00,C0151
+10175,2026-05-06,South,Headlamp,Equipment,4,349.00,1396.00,C0071
+10176,2026-05-21,West,Sleeping bag,Equipment,2,1199.00,2398.00,C0131
+10177,2026-05-25,East,Trail socks 3pk,Clothing,2,199.00,398.00,C0087
+10178,2026-05-17,East,Sleeping bag,Equipment,4,1199.00,4796.00,C0058
+10179,2026-05-02,West,Headlamp,Equipment,1,349.00,349.00,C0022
+10180,2026-05-11,South,Trekking poles,Equipment,3,549.00,1647.00,C0083
+10181,2026-05-30,East,Hiking boots,Footwear,4,1899.00,7596.00,C0133
+10182,2026-05-06,South,Camping stove,Equipment,1,699.00,699.00,C0021
+10183,2026-05-27,South,Thermal jacket,Clothing,4,1499.00,5996.00,C0155
+10184,2026-05-28,North,Trekking poles,Equipment,2,549.00,1098.00,C0074
+10185,2026-05-02,North,Camping stove,Equipment,1,699.00,699.00,C0116
+10186,2026-05-09,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0160
+10187,2026-05-29,South,Headlamp,Equipment,4,349.00,1396.00,C0063
+10188,2026-05-22,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0066
+10189,2026-05-21,North,Rain poncho,Clothing,4,299.00,1196.00,C0080
+10190,2026-05-28,South,Thermal jacket,Clothing,2,1499.00,2998.00,C0069
+10191,2026-05-27,West,Rain poncho,Clothing,1,299.00,299.00,C0004
+10192,2026-05-12,South,Sleeping bag,Equipment,2,1199.00,2398.00,C0046
+10193,2026-05-06,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0157
+10194,2026-05-13,East,Trail socks 3pk,Clothing,3,199.00,597.00,C0161
+10195,2026-05-04,west,Sleeping bag,Equipment,1,1199.00,1199.00,C0079
+10196,2026-05-08,South,Rain poncho,Clothing,1,299.00,299.00,C0142
+10197,2026-05-10,East,Rain poncho,Clothing,1,299.00,299.00,C0157
+10198,2026-05-23,North,Trail socks 3pk,Clothing,1,199.00,199.00,C0157
+10199,2026-05-19,West,Wool base layer,Clothing,2,599.00,1198.00,C0038
+10200,2026-05-12,West,Trekking poles,Equipment,1,549.00,549.00,C0178
+10201,2026-05-14,West,Headlamp,Equipment,1,349.00,349.00,C0083
+10202,2026-05-28,West,Hiking boots,Footwear,2,1899.00,3798.00,C0036
+10203,2026-05-04,South,Water filter,Equipment,1,449.00,449.00,C0001
+10204,2026-05-09,East,Thermal jacket,Clothing,4,1499.00,5996.00,C0102
+10205,2026-05-27,South,Trail socks 3pk,Clothing,3,199.00,597.00,C0065
+10206,2026-05-30,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0157
+10207,2026-05-11,West,Hiking boots,Footwear,3,1899.00,5697.00,C0067
+10208,2026-05-09,South,Wool base layer,Clothing,1,599.00,599.00,C0013
+10209,2026-05-31,South,Trail socks 3pk,Clothing,2,199.00,398.00,C0171
+10210,2026-05-04,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0072
+10211,2026-05-23,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0042
+10212,2026-05-06,West,Headlamp,Equipment,1,349.00,349.00,C0026
+10213,2026-05-09,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0173
+10214,2026-05-07,East,Headlamp,Equipment,1,349.00,349.00,C0133
+10215,2026-05-05,East,Rain poncho,Clothing,4,299.00,1196.00,C0009
+10216,2026-05-29,South,Trekking poles,Equipment,1,549.00,549.00,C0028
+10217,2026-05-07,East,Water filter,Equipment,1,449.00,449.00,C0004
+10218,2026-05-27,North,Camping stove,Equipment,2,699.00,1398.00,C0023
+10219,2026-05-30,South,Trail socks 3pk,Clothing,2,199.00,398.00,C0149
+10220,2026-05-29,West,Headlamp,Equipment,1,349.00,349.00,C0142
+10221,2026-05-22,North,Sleeping bag,Equipment,4,1199.00,4796.00,C0043
+10222,2026-05-02,East,Camping stove,Equipment,1,699.00,699.00,C0059
+10223,2026-05-08,West,Camping stove,Equipment,1,699.00,699.00,C0048
+10224,2026-05-15,North,Wool base layer,Clothing,1,599.00,599.00,C0105
+10225,2026-05-15,North,Sleeping bag,Equipment,2,1199.00,2398.00,C0109
+10226,2026-05-19,South,Hiking boots,Footwear,2,1899.00,3798.00,C0101
+10227,2026-05-06,West,Thermal jacket,Clothing,1,1499.00,1499.00,
+10228,2026-05-01,West,Trekking poles,Equipment,1,549.00,549.00,C0081
+10229,2026-05-10,West,Trekking poles,Equipment,3,549.00,1647.00,C0160
+10230,2026-05-08,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0126
+10231,2026-05-18,West,Rain poncho,Clothing,4,299.00,1196.00,C0140
+10232,2026-05-13,North,Water filter,Equipment,1,449.00,449.00,C0179
+10233,2026-05-17,North,Trekking poles,Equipment,3,549.00,1647.00,C0157
+10234,2026-05-12,West,Trekking poles,Equipment,4,549.00,2196.00,C0068
+10235,2026-05-31,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0145
+10236,2026-05-09,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0158
+10237,2026-05-12,South,Wool base layer,Clothing,2,599.00,1198.00,C0061
+10238,2026-05-04,North,Headlamp,Equipment,1,349.00,349.00,C0038
+10239,2026-05-23,East,Headlamp,Equipment,2,349.00,698.00,C0134
+10240,2026-05-03,South,Trekking poles,Equipment,1,549.00,549.00,C0083
+10241,2026-05-14,East,Trekking poles,Equipment,3,549.00,1647.00,C0025
+10242,2026-05-11,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0137
+10243,2026-05-09,West,Trekking poles,Equipment,2,549.00,1098.00,C0039
+10244,2026-05-12,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0014
+10245,2026-05-12,South,Sleeping bag,Equipment,3,1199.00,3597.00,C0162
+10246,2026-05-22,South,Thermal jacket,Clothing,2,1499.00,2998.00,C0141
+10247,2026-05-08,North,Rain poncho,Clothing,2,299.00,598.00,C0180
+10248,2026-05-16,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0131
+10249,2026-05-07,South,Rain poncho,Clothing,1,299.00,299.00,C0044
+10250,2026-05-27,South,Camping stove,Equipment,1,699.00,699.00,C0141
+10251,2026-05-26,West,Headlamp,Equipment,1,349.00,349.00,C0168
+10252,2026-05-15,North,Water filter,Equipment,4,449.00,1796.00,C0043
+10253,2026-05-18,North,Water filter,Equipment,1,449.00,449.00,C0016
+10254,2026-05-19,West,Hiking boots,Footwear,1,1899.00,1899.00,C0049
+10255,2026-05-25,North,Thermal jacket,Clothing,4,1499.00,5996.00,C0005
+10256,2026-05-11,North,Rain poncho,Clothing,1,299.00,299.00,C0169
+10257,2026-05-04,East,Rain poncho,Clothing,1,299.00,299.00,C0147
+10258,2026-05-15,North,Rain poncho,Clothing,1,299.00,299.00,C0067
+10259,2026-05-12,North,Thermal jacket,Clothing,2,1499.00,2998.00,C0110
+10260,2026-05-20,South,Sleeping bag,Equipment,1,1199.00,1199.00,C0059
+10261,2026-05-23,West,Headlamp,Equipment,1,349.00,349.00,C0132
+10262,2026-05-23,North,Trail socks 3pk,Clothing,4,199.00,796.00,C0126
+10263,2026-05-07,East,Headlamp,Equipment,3,349.00,1047.00,C0038
+10264,2026-05-09,East,Headlamp,Equipment,4,349.00,1396.00,C0171
+10265,2026-05-26,South,Trekking poles,Equipment,1,549.00,549.00,C0037
+10266,2026-05-30,East,Water filter,Equipment,2,449.00,898.00,C0174
+10267,2026-05-06,North,Water filter,Equipment,1,449.00,449.00,C0109
+10268,2026-05-23,South,Hiking boots,Footwear,1,1899.00,1899.00,C0027
+10269,2026-05-25,South,Sleeping bag,Equipment,1,1199.00,1199.00,C0099
+10270,2026-05-04,North,Trekking poles,Equipment,2,549.00,1098.00,C0032
+10271,2026-05-06,South,Headlamp,Equipment,3,349.00,1047.00,C0072
+10272,2026-05-08,South,Thermal jacket,Clothing,2,1499.00,2998.00,C0108
+10273,2026-05-25,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0174
+10274,2026-05-22,North,Water filter,Equipment,2,449.00,898.00,C0091
+10275,2026-05-08,North,Trail socks 3pk,Clothing,1,199.00,199.00,C0079
+10276,2026-05-28,East,Headlamp,Equipment,1,349.00,349.00,C0079
+10277,2026-05-14,East,Camping stove,Equipment,1,699.00,699.00,C0167
+10278,2026-05-19,South,Headlamp,Equipment,2,349.00,698.00,C0049
+10279,2026-05-19,West,Trekking poles,Equipment,4,549.00,2196.00,C0059
+10280,2026-05-24,North,Water filter,Equipment,2,449.00,898.00,C0168
+10281,2026-05-02,West,Camping stove,Equipment,2,699.00,1398.00,C0024
+10282,2026-05-03,East,Camping stove,Equipment,1,699.00,699.00,C0088
+10283,2026-05-22,West,Wool base layer,Clothing,1,599.00,599.00,C0097
+10284,2026-05-18,East,Sleeping bag,Equipment,1,1199.00,1199.00,C0173
+10285,2026-05-15,West,Rain poncho,Clothing,1,299.00,299.00,C0100
+10286,2026-05-07,South,Camping stove,Equipment,1,699.00,699.00,C0018
+10287,2026-05-04,West,Sleeping bag,Equipment,2,1199.00,2398.00,C0036
+10288,2026-05-19,East,Thermal jacket,Clothing,2,1499.00,2998.00,C0073
+10289,2026-05-30,East,Wool base layer,Clothing,1,599.00,599.00,C0096
+10290,2026-05-25,North,Camping stove,Equipment,1,699.00,699.00,C0066
+10291,2026-05-04,West,Rain poncho,Clothing,2,299.00,598.00,C0171
+10292,2026-05-11,east,Water filter,Equipment,1,449.00,449.00,C0031
+10293,2026-05-14,East,Wool base layer,Clothing,3,599.00,1797.00,C0064
+10294,2026-05-22,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0079
+10295,2026-05-20,South,Water filter,Equipment,2,449.00,898.00,C0055
+10296,2026-05-29,South,Trail socks 3pk,Clothing,4,199.00,796.00,C0132
+10297,2026-05-02,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0031
+10298,2026-05-04,South,Trekking poles,Equipment,1,549.00,549.00,C0155
+10299,2026-05-04,North,Camping stove,Equipment,1,699.00,699.00,C0177
+10300,2026-05-25,East,Trekking poles,Equipment,2,549.00,1098.00,C0046
+10301,2026-05-16,East,Thermal jacket,Clothing,3,1499.00,4497.00,C0147
+10302,2026-05-10,East,Water filter,Equipment,2,449.00,898.00,C0085
+10303,2026-05-08,East,Sleeping bag,Equipment,-3,1199.00,-3597.00,C0104
+10304,2026-05-25,South,Camping stove,Equipment,3,699.00,2097.00,C0036
+10305,2026-05-24,West,Trekking poles,Equipment,1,549.00,549.00,C0038
+10306,2026-05-17,North,Water filter,Equipment,1,449.00,449.00,C0019
+10307,2026-05-17,South,Trekking poles,Equipment,4,549.00,2196.00,C0172
+10308,2026-05-06,North,Headlamp,Equipment,2,349.00,698.00,C0055
+10309,2026-05-30,West,Water filter,Equipment,1,449.00,449.00,C0180
+10310,2026-05-03,South,Trekking poles,Equipment,2,549.00,1098.00,C0015
+10311,2026-05-01,West,Trekking poles,Equipment,1,549.00,549.00,C0004
+10312,2026-05-05,South,Water filter,Equipment,1,449.00,449.00,C0028
+10313,2026-05-08,West,Water filter,Equipment,1,449.00,449.00,C0102
+10314,2026-05-13,South,Rain poncho,Clothing,1,299.00,299.00,C0040
+10315,2026-05-07,East,Wool base layer,Clothing,4,599.00,2396.00,C0038
+10316,2026-05-22,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0046
+10317,2026-05-02,North,Camping stove,Equipment,1,699.00,699.00,C0130
+10318,2026-05-27,East,Thermal jacket,Clothing,3,1499.00,4497.00,C0065
+10319,2026-05-10,West,Headlamp,Equipment,2,349.00,698.00,C0042
+10320,2026-05-31,West,Headlamp,Equipment,2,349.00,698.00,C0004
+10321,2026-05-05,South,Headlamp,Equipment,2,349.00,698.00,C0107
+10322,2026-05-12,West,Thermal jacket,Clothing,2,1499.00,2998.00,C0053
+10323,2026-05-10,East,Headlamp,Equipment,1,349.00,349.00,C0169
+10324,2026-05-19,East,Headlamp,Equipment,4,349.00,1396.00,C0026
+10325,2026-05-18,South,Trekking poles,Equipment,3,549.00,1647.00,C0054
+10326,2026-05-19,South,Rain poncho,Clothing,4,299.00,1196.00,C0058
+10327,2026-05-25,North,Trail socks 3pk,Clothing,1,199.00,199.00,C0102
+10328,2026-05-02,North,Wool base layer,Clothing,3,599.00,1797.00,C0113
+10329,2026-05-02,South,Trail socks 3pk,Clothing,1,199.00,199.00,C0095
+10330,2026-05-26,South,Camping stove,Equipment,1,699.00,699.00,C0051
+10331,2026-05-06,West,Camping stove,Equipment,1,699.00,699.00,C0016
+10332,2026-05-21,West,Headlamp,Equipment,4,349.00,1396.00,C0084
+10333,2026-05-12,West,Rain poncho,Clothing,2,299.00,598.00,C0152
+10334,2026-05-06,West,Thermal jacket,Clothing,2,1499.00,299800.00,C0083
+10335,2026-05-12,South,Headlamp,Equipment,2,349.00,698.00,C0128
+10336,2026-05-13,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0160
+10337,2026-05-08,South,Rain poncho,Clothing,1,299.00,299.00,C0024
+10338,2026-05-16,South,Water filter,Equipment,2,449.00,898.00,C0128
+10339,2026-05-02,East,Sleeping bag,Equipment,1,1199.00,1199.00,C0151
+10340,2026-05-16,West,Sleeping bag,Equipment,1,1199.00,1199.00,
+10341,2026-05-16,East,Camping stove,Equipment,2,699.00,1398.00,C0089
+10342,2026-05-20,North,Rain poncho,Clothing,4,299.00,1196.00,C0148
+10343,2026-05-19,North,Hiking boots,Footwear,1,1899.00,1899.00,C0065
+10344,2026-05-18,North,Water filter,Equipment,2,449.00,898.00,C0026
+10345,2026-05-16,West,Camping stove,Equipment,3,699.00,2097.00,C0067
+10346,2026-05-24,South,Camping stove,Equipment,1,699.00,699.00,C0128
+10347,2026-05-24,South,Trekking poles,Equipment,3,549.00,1647.00,C0157
+10348,2026-05-25,East,Trekking poles,Equipment,1,549.00,549.00,C0073
+10349,2026-05-30,East,Wool base layer,Clothing,2,599.00,1198.00,C0140
+10350,2026-05-31,West,Wool base layer,Clothing,2,599.00,1198.00,C0142
+10351,2026-05-25,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0123
+10352,2026-05-08,West,Trekking poles,Equipment,3,549.00,1647.00,C0041
+10353,2026-05-07,West,Water filter,Equipment,2,449.00,898.00,C0015
+10354,2026-05-27,East,Rain poncho,Clothing,1,299.00,299.00,C0094
+10355,2026-05-26,South,Trekking poles,Equipment,2,549.00,1098.00,C0022
+10356,2026-05-18,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0180
+10357,2026-05-10,East,Hiking boots,Footwear,1,1899.00,1899.00,C0052
+10358,2026-05-11,West,Trekking poles,Equipment,1,549.00,549.00,C0048
+10359,2026-05-03,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0093
+10360,2026-05-02,North,Rain poncho,Clothing,1,299.00,299.00,C0124
+10361,2026-05-30,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0044
+10362,2026-05-03,South,Sleeping bag,Equipment,1,1199.00,1199.00,C0148
+10363,2026-05-27,West,Sleeping bag,Equipment,2,1199.00,2398.00,C0104
+10364,2026-05-02,South,Trekking poles,Equipment,1,549.00,549.00,C0144
+10365,2026-05-19,East,Camping stove,Equipment,1,699.00,699.00,C0130
+10366,2026-05-15,West,Rain poncho,Clothing,4,299.00,1196.00,C0058
+10367,2026-05-15,South,Trail socks 3pk,Clothing,2,199.00,398.00,C0169
+10368,2026-05-24,South,Water filter,Equipment,1,449.00,449.00,C0149
+10369,2026-05-28,North,Trail socks 3pk,Clothing,1,199.00,199.00,C0138
+10370,2026-05-17,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0165
+10371,2026-05-14,North,Trekking poles,Equipment,1,549.00,549.00,C0132
+10372,2026-05-05,North,Rain poncho,Clothing,2,299.00,598.00,C0132
+10373,2026-05-24,South,Trekking poles,Equipment,1,549.00,549.00,C0170
+10374,2026-05-23,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0103
+10375,2026-05-16,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0127
+10376,2026-05-19,East,Wool base layer,Clothing,1,599.00,599.00,C0134
+10377,2026-05-11,North,Rain poncho,Clothing,1,299.00,299.00,C0157
+10378,2026-05-01,West,Rain poncho,Clothing,2,299.00,598.00,C0170
+10379,2026-05-17,East,Trail socks 3pk,Clothing,2,199.00,398.00,C0163
+10380,2026-05-05,North,Hiking boots,Footwear,3,1899.00,5697.00,C0095
+10381,2026-05-07,East,Rain poncho,Clothing,3,299.00,897.00,C0154
+10382,2026-05-12,South,Camping stove,Equipment,1,699.00,699.00,C0055
+10383,2026-05-27,South,Headlamp,Equipment,4,349.00,1396.00,C0054
+10384,2026-05-15,South,Wool base layer,Clothing,1,599.00,599.00,C0103
+10385,2026-05-21,West,Wool base layer,Clothing,4,599.00,2396.00,C0030
+10386,2026-05-25,North,Water filter,Equipment,3,449.00,1347.00,C0007
+10387,2026-05-07,West,Headlamp,Equipment,3,349.00,1047.00,C0032
+10388,2026-05-02,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0110
+10389,2026-05-13,south,Sleeping bag,Equipment,1,1199.00,1199.00,C0122
+10390,2026-05-18,East,Hiking boots,Footwear,1,1899.00,1899.00,C0021
+10391,2026-05-21,West,Water filter,Equipment,3,449.00,1347.00,C0074
+10392,2026-05-27,South,Headlamp,Equipment,1,349.00,349.00,C0091
+10393,2026-05-16,South,Trail socks 3pk,Clothing,1,199.00,199.00,C0140
+10394,2026-05-21,East,Hiking boots,Footwear,1,1899.00,1899.00,C0094
+10395,2026-05-15,West,Headlamp,Equipment,3,349.00,1047.00,C0156
+10396,2026-05-14,North,Headlamp,Equipment,3,349.00,1047.00,C0038
+10397,2026-05-15,West,Wool base layer,Clothing,1,599.00,599.00,C0119
+10398,2026-05-16,West,Trekking poles,Equipment,2,549.00,1098.00,C0129
+10399,2026-05-28,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0045
+10400,2026-05-14,East,Hiking boots,Footwear,1,1899.00,1899.00,C0097
+10401,2026-05-06,North,Sleeping bag,Equipment,2,1199.00,2398.00,C0039
+10402,2026-05-03,East,Wool base layer,Clothing,1,599.00,599.00,C0091
+10403,2026-05-20,North,Trail socks 3pk,Clothing,4,199.00,796.00,C0116
+10404,2026-05-14,North,Thermal jacket,Clothing,3,1499.00,4497.00,C0005
+10405,2026-05-22,North,Wool base layer,Clothing,1,599.00,599.00,C0027
+10406,2026-05-17,South,Hiking boots,Footwear,4,1899.00,7596.00,C0004
+10407,2026-05-17,West,Headlamp,Equipment,1,349.00,349.00,C0001
+10408,2026-05-03,East,Trekking poles,Equipment,2,549.00,1098.00,C0122
+10409,2026-05-06,East,Sleeping bag,Equipment,1,1199.00,1199.00,C0179
+10410,2026-05-24,West,Wool base layer,Clothing,2,599.00,1198.00,C0029
+10411,2026-05-01,North,Rain poncho,Clothing,1,299.00,299.00,C0128
+10412,2026-05-15,West,Hiking boots,Footwear,2,1899.00,3798.00,C0083
+10413,2026-05-14,East,Headlamp,Equipment,4,349.00,1396.00,C0107
+10414,2026-05-24,South,Rain poncho,Clothing,2,299.00,598.00,C0076
+10415,2026-05-28,West,Camping stove,Equipment,4,699.00,2796.00,C0136
+10416,2026-05-29,East,Water filter,Equipment,2,449.00,898.00,C0114
+10417,2026-05-01,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0057
+10418,2026-05-26,North,Trail socks 3pk,Clothing,4,199.00,796.00,C0178
+10419,2026-05-15,North,Hiking boots,Footwear,1,1899.00,1899.00,C0102
+10420,2026-05-07,South,Trekking poles,Equipment,1,549.00,549.00,C0036
+10421,2026-05-23,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0033
+10422,2026-05-19,North,Trekking poles,Equipment,1,549.00,549.00,C0128
+10423,2026-05-14,East,Water filter,Equipment,1,449.00,449.00,C0161
+10424,2026-05-13,East,Headlamp,Equipment,1,349.00,349.00,C0009
+10425,2026-05-19,North,Trail socks 3pk,Clothing,1,199.00,199.00,C0075
+10426,2026-05-11,West,Rain poncho,Clothing,2,299.00,598.00,C0178
+10427,2026-05-28,West,Trail socks 3pk,Clothing,3,199.00,597.00,C0155
+10428,2026-05-06,North,Hiking boots,Footwear,2,1899.00,3798.00,C0099
+10429,2026-05-29,East,Trekking poles,Equipment,4,549.00,2196.00,C0024
+10430,2026-05-18,West,Sleeping bag,Equipment,2,1199.00,2398.00,C0131
+10431,2026-05-17,South,Trekking poles,Equipment,4,549.00,2196.00,C0063
+10432,2026-05-29,West,Camping stove,Equipment,4,699.00,2796.00,C0164
+10433,2026-05-24,East,Camping stove,Equipment,2,699.00,1398.00,C0102
+10434,2026-05-06,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0139
+10435,2026-05-30,East,Trail socks 3pk,Clothing,2,199.00,398.00,C0098
+10436,2026-05-09,North,Headlamp,Equipment,2,349.00,698.00,C0153
+10437,2026-05-24,West,Thermal jacket,Clothing,2,1499.00,2998.00,C0084
+10438,2026-05-02,South,Water filter,Equipment,2,449.00,898.00,C0100
+10439,2026-05-08,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0032
+10440,2026-05-17,West,Hiking boots,Footwear,3,1899.00,5697.00,C0161
+10441,2026-05-20,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0094
+10442,2026-05-02,West,Camping stove,Equipment,4,699.00,2796.00,C0044
+10443,2026-05-20,North,Headlamp,Equipment,2,349.00,698.00,C0065
+10444,2026-05-30,North,Camping stove,Equipment,3,699.00,2097.00,C0145
+10445,2026-05-23,North,Sleeping bag,Equipment,4,1199.00,4796.00,C0080
+10446,2026-05-21,West,Hiking boots,Footwear,2,1899.00,3798.00,C0142
+10447,2026-05-17,South,Water filter,Equipment,1,449.00,449.00,C0163
+10448,2026-05-18,West,Sleeping bag,Equipment,2,1199.00,2398.00,C0088
+10449,2026-05-28,West,Water filter,Equipment,1,449.00,449.00,C0098
+10450,2026-05-04,North,Thermal jacket,Clothing,3,1499.00,4497.00,C0060
+10451,2026-05-09,East,Hiking boots,Footwear,2,1899.00,3798.00,C0119
+10452,2026-05-23,North,Water filter,Equipment,4,449.00,1796.00,C0072
+10453,2026-05-14,South,Water filter,Equipment,1,449.00,449.00,
+10454,2026-05-10,East,Camping stove,Equipment,-4,699.00,-2796.00,C0060
+10455,2026-05-11,North,Trail socks 3pk,Clothing,2,199.00,398.00,C0050
+10456,2026-05-09,South,Trekking poles,Equipment,1,549.00,549.00,C0102
+10457,2026-05-03,North,Rain poncho,Clothing,1,299.00,299.00,C0014
+10458,2026-05-05,South,Wool base layer,Clothing,4,599.00,2396.00,C0121
+10459,2026-05-16,North,Water filter,Equipment,2,449.00,898.00,C0064
+10460,2026-05-28,South,Camping stove,Equipment,2,699.00,1398.00,C0058
+10461,2026-05-10,West,Hiking boots,Footwear,1,1899.00,1899.00,C0174
+10462,2026-05-03,West,Trekking poles,Equipment,2,549.00,1098.00,C0136
+10463,2026-05-14,East,Sleeping bag,Equipment,1,1199.00,1199.00,C0012
+10464,2026-05-12,South,Water filter,Equipment,1,449.00,449.00,C0004
+10465,2026-05-13,South,Camping stove,Equipment,1,699.00,699.00,C0065
+10466,2026-05-13,South,Headlamp,Equipment,1,349.00,349.00,C0114
+10467,2026-05-07,West,Trekking poles,Equipment,2,549.00,1098.00,C0069
+10468,2026-05-05,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0128
+10469,2026-05-03,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0005
+10470,2026-05-04,South,Water filter,Equipment,4,449.00,1796.00,C0114
+10471,2026-05-10,West,Camping stove,Equipment,2,699.00,1398.00,C0114
+10472,2026-05-24,South,Wool base layer,Clothing,2,599.00,1198.00,C0067
+10473,2026-05-03,West,Thermal jacket,Clothing,2,1499.00,2998.00,C0015
+10474,2026-05-20,North,Trekking poles,Equipment,4,549.00,2196.00,C0171
+10475,2026-05-16,North,Headlamp,Equipment,2,349.00,698.00,C0147
+10476,2026-05-15,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0094
+10477,2026-05-23,West,Camping stove,Equipment,1,699.00,699.00,C0114
+10478,2026-05-17,East,Hiking boots,Footwear,3,1899.00,5697.00,C0003
+10479,2026-05-31,East,Wool base layer,Clothing,2,599.00,1198.00,C0141
+10480,2026-05-15,North,Sleeping bag,Equipment,2,1199.00,2398.00,C0064
+10481,2026-05-07,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0177
+10482,2026-05-14,East,Rain poncho,Clothing,1,299.00,299.00,C0157
+10483,2026-05-23,West,Headlamp,Equipment,4,349.00,1396.00,C0095
+10484,2026-05-08,East,Trekking poles,Equipment,1,549.00,549.00,C0047
+10485,2026-05-15,East,Headlamp,Equipment,2,349.00,698.00,C0131
+10486,2026-05-05,west,Trekking poles,Equipment,3,549.00,1647.00,C0177
+10487,2026-05-22,South,Rain poncho,Clothing,3,299.00,897.00,C0024
+10488,2026-05-22,North,Sleeping bag,Equipment,2,1199.00,2398.00,C0062
+10489,2026-05-10,East,Thermal jacket,Clothing,1,1499.00,1499.00,C0026
+10490,2026-05-02,West,Wool base layer,Clothing,1,599.00,599.00,C0087
+10491,2026-05-17,North,Camping stove,Equipment,1,699.00,699.00,C0062
+10492,2026-05-05,East,Hiking boots,Footwear,1,1899.00,1899.00,C0159
+10493,2026-05-05,East,Sleeping bag,Equipment,1,1199.00,1199.00,C0083
+10494,2026-05-30,West,Water filter,Equipment,2,449.00,898.00,C0104
+10495,2026-05-07,East,Water filter,Equipment,2,449.00,898.00,C0179
+10496,2026-05-24,South,Headlamp,Equipment,2,349.00,698.00,C0176
+10497,2026-05-22,South,Sleeping bag,Equipment,4,1199.00,4796.00,C0113
+10498,2026-05-22,South,Thermal jacket,Clothing,4,1499.00,5996.00,C0167
+10499,2026-05-21,North,Thermal jacket,Clothing,3,1499.00,4497.00,C0049
+10500,2026-05-10,West,Headlamp,Equipment,1,349.00,349.00,C0088
+10501,2026-05-25,East,Hiking boots,Footwear,2,1899.00,3798.00,C0041
+10502,2026-05-04,South,Water filter,Equipment,1,449.00,449.00,C0027
+10503,2026-05-23,South,Trekking poles,Equipment,1,549.00,549.00,C0159
+10504,2026-05-11,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0002
+10505,2026-05-09,West,Wool base layer,Clothing,1,599.00,599.00,C0038
+10506,2026-05-09,West,Hiking boots,Footwear,1,1899.00,1899.00,C0116
+10507,2026-05-15,East,Camping stove,Equipment,1,699.00,699.00,C0026
+10508,2026-05-04,West,Camping stove,Equipment,1,699.00,699.00,C0163
+10509,2026-05-03,North,Wool base layer,Clothing,1,599.00,599.00,C0154
+10510,2026-05-15,South,Rain poncho,Clothing,1,299.00,299.00,C0044
+10511,2026-05-13,South,Wool base layer,Clothing,1,599.00,599.00,C0104
+10512,2026-05-25,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0116
+10513,2026-05-07,East,Hiking boots,Footwear,4,1899.00,7596.00,C0017
+10514,2026-05-29,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0131
+10515,2026-05-04,South,Water filter,Equipment,4,449.00,1796.00,C0156
+10516,2026-05-11,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0110
+10517,2026-05-15,North,Thermal jacket,Clothing,2,1499.00,2998.00,C0073
+10518,2026-05-24,North,Trail socks 3pk,Clothing,2,199.00,398.00,C0014
+10519,2026-05-12,North,Hiking boots,Footwear,1,1899.00,1899.00,C0151
+10520,2026-05-28,East,Trekking poles,Equipment,1,549.00,549.00,C0030
+10521,2026-05-30,West,Rain poncho,Clothing,4,299.00,1196.00,C0151
+10522,2026-05-20,East,Sleeping bag,Equipment,2,1199.00,2398.00,C0062
+10523,2026-05-06,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0004
+10524,2026-05-03,West,Trail socks 3pk,Clothing,2,199.00,398.00,C0061
+10525,2026-05-15,West,Trail socks 3pk,Clothing,2,199.00,398.00,C0174
+10526,2026-05-05,West,Wool base layer,Clothing,1,599.00,599.00,C0163
+10527,2026-05-09,West,Hiking boots,Footwear,2,1899.00,3798.00,C0093
+10528,2026-05-27,East,Headlamp,Equipment,4,349.00,1396.00,C0014
+10529,2026-05-12,North,Trekking poles,Equipment,1,549.00,549.00,C0006
+10530,2026-05-01,East,Trekking poles,Equipment,1,549.00,549.00,C0173
+10531,2026-05-23,North,Hiking boots,Footwear,3,1899.00,5697.00,C0052
+10532,2026-05-17,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0108
+10533,2026-05-20,East,Camping stove,Equipment,1,699.00,699.00,C0115
+10534,2026-05-08,South,Trail socks 3pk,Clothing,2,199.00,398.00,C0165
+10535,2026-05-10,North,Sleeping bag,Equipment,2,1199.00,2398.00,C0071
+10536,2026-05-29,East,Headlamp,Equipment,4,349.00,1396.00,C0011
+10537,2026-05-14,North,Hiking boots,Footwear,1,1899.00,1899.00,C0075
+10538,2026-05-08,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0022
+10539,2026-05-25,East,Headlamp,Equipment,2,349.00,698.00,C0042
+10540,2026-05-28,West,Water filter,Equipment,1,449.00,449.00,C0108
+10541,2026-05-23,North,Trail socks 3pk,Clothing,1,199.00,199.00,C0007
+10542,2026-05-07,South,Trekking poles,Equipment,2,549.00,1098.00,C0131
+10543,2026-05-15,East,Trekking poles,Equipment,1,549.00,549.00,C0111
+10544,2026-05-01,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0156
+10545,2026-05-27,West,Thermal jacket,Clothing,1,1499.00,1499.00,C0078
+10546,2026-05-26,West,Water filter,Equipment,2,449.00,898.00,C0066
+10547,2026-05-30,East,Trekking poles,Equipment,3,549.00,1647.00,C0160
+10548,2026-05-05,West,Sleeping bag,Equipment,1,1199.00,1199.00,C0178
+10549,2026-05-12,West,Rain poncho,Clothing,2,299.00,598.00,C0119
+10550,2026-05-10,North,Sleeping bag,Equipment,1,1199.00,1199.00,C0081
+10551,2026-05-02,North,Trekking poles,Equipment,1,549.00,549.00,C0025
+10552,2026-05-23,West,Wool base layer,Clothing,2,599.00,1198.00,C0122
+10553,2026-05-30,West,Trekking poles,Equipment,1,549.00,549.00,C0116
+10554,2026-05-11,North,Trekking poles,Equipment,2,549.00,1098.00,C0161
+10555,2026-05-12,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0035
+10556,2026-05-19,East,Headlamp,Equipment,3,349.00,1047.00,C0013
+10557,2026-05-10,South,Rain poncho,Clothing,1,299.00,299.00,C0121
+10558,2026-05-23,West,Thermal jacket,Clothing,1,1499.00,1499.00,C0154
+10559,2026-05-24,West,Trail socks 3pk,Clothing,1,199.00,199.00,C0014
+10560,2026-05-29,South,Hiking boots,Footwear,4,1899.00,7596.00,C0173
+10561,2026-05-19,East,Trekking poles,Equipment,1,549.00,549.00,C0117
+10562,2026-05-28,North,Sleeping bag,Equipment,2,1199.00,2398.00,C0106
+10563,2026-05-14,South,Thermal jacket,Clothing,1,1499.00,1499.00,C0088
+10564,2026-05-10,West,Wool base layer,Clothing,2,599.00,1198.00,C0149
+10565,2026-05-21,East,Camping stove,Equipment,2,699.00,1398.00,C0134
+10566,2026-05-18,East,Rain poncho,Clothing,2,299.00,598.00,
+10567,2026-05-27,South,Rain poncho,Clothing,1,299.00,299.00,C0067
+10568,2026-05-03,East,Trekking poles,Equipment,1,549.00,549.00,C0078
+10569,2026-05-06,South,Sleeping bag,Equipment,1,1199.00,1199.00,C0150
+10570,2026-05-13,West,Water filter,Equipment,4,449.00,1796.00,C0139
+10571,2026-05-15,South,Trail socks 3pk,Clothing,1,199.00,199.00,C0082
+10572,2026-05-04,East,Trail socks 3pk,Clothing,1,199.00,199.00,C0066
+10573,2026-05-19,East,Hiking boots,Footwear,2,1899.00,3798.00,C0048
+10574,2026-05-28,South,Hiking boots,Footwear,1,1899.00,1899.00,C0041
+10575,2026-05-23,North,Thermal jacket,Clothing,2,1499.00,2998.00,C0085
+10576,2026-05-18,South,Thermal jacket,Clothing,4,1499.00,5996.00,C0023
+10577,2026-05-09,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0148
+10578,2026-05-09,West,Thermal jacket,Clothing,1,1499.00,1499.00,C0054
+10579,2026-05-30,East,Camping stove,Equipment,2,699.00,1398.00,C0032
+10580,2026-05-24,West,Hiking boots,Footwear,1,1899.00,1899.00,C0004
+10581,2026-05-30,South,Headlamp,Equipment,1,349.00,349.00,C0022
+10582,2026-05-30,East,Wool base layer,Clothing,2,599.00,1198.00,C0021
+10583,2026-05-22,west,Rain poncho,Clothing,1,299.00,299.00,C0067
+10584,2026-05-23,East,Wool base layer,Clothing,3,599.00,1797.00,C0079
+10585,2026-05-02,East,Water filter,Equipment,4,449.00,1796.00,C0049
+10586,2026-05-18,North,Headlamp,Equipment,2,349.00,698.00,C0105
+10587,2026-05-27,North,Headlamp,Equipment,1,349.00,349.00,C0026
+10588,2026-05-17,North,Rain poncho,Clothing,1,299.00,299.00,C0135
+10589,2026-05-27,South,Trail socks 3pk,Clothing,2,199.00,398.00,C0128
+10590,2026-05-01,South,Rain poncho,Clothing,1,299.00,299.00,C0069
+10591,2026-05-04,East,Camping stove,Equipment,3,699.00,2097.00,C0165
+10592,2026-05-26,North,Rain poncho,Clothing,2,299.00,598.00,C0128
+10593,2026-05-30,West,Thermal jacket,Clothing,1,1499.00,1499.00,C0112
+10594,2026-05-03,East,Headlamp,Equipment,2,349.00,698.00,C0015
+10595,2026-05-09,North,Thermal jacket,Clothing,1,1499.00,1499.00,C0028
+10596,2026-05-17,South,Trail socks 3pk,Clothing,2,199.00,398.00,C0144
+10597,2026-05-06,North,Rain poncho,Clothing,1,299.00,299.00,C0131
+10598,2026-05-12,North,Water filter,Equipment,1,449.00,449.00,C0141
+10599,2026-05-12,West,Wool base layer,Clothing,4,599.00,2396.00,C0175
+10600,2026-05-10,East,Hiking boots,Footwear,1,1899.00,1899.00,C0045
+10051,2026-05-18,West,Thermal jacket,Clothing,1,1499.00,1499.00,C0118
+10201,2026-05-14,West,Headlamp,Equipment,1,349.00,349.00,C0083
+10411,2026-05-01,North,Rain poncho,Clothing,1,299.00,299.00,C0128

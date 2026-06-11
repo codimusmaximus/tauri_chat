@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Owner (this device)",
+    "number": "+47 900 00 001",
+    "in_db": true
+  },
+  {
+    "name": "Jonas Berg",
+    "number": "+47 900 00 002",
+    "in_db": true
+  },
+  {
+    "name": "Mia Sletten",
+    "number": "+47 900 00 003",
+    "in_db": true
+  },
+  {
+    "name": "Erik Voll",
+    "number": "+47 900 00 004",
+    "in_db": true
+  },
+  {
+    "name": "Kari Moen",
+    "number": "+47 900 00 005",
+    "in_db": true
+  },
+  {
+    "name": "Ukjent nummer",
+    "number": "+47 900 00 006",
+    "in_db": true
+  },
+  {
+    "name": "Verksted Brygga",
+    "number": "+47 900 00 007",
+    "in_db": false
+  }
+]

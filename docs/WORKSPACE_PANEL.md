@@ -1,9 +1,10 @@
 # Workspace Panel — Design
 
 Status: **design approved, not yet implemented.** This documents the target
-architecture before phase 1 starts. See [Phasing](#phasing) for the build order
-and [ARCHITECTURE.md](ARCHITECTURE.md) for the current app structure this
-builds on.
+architecture before phase 1 starts. See [Phasing](#phasing) for the build order,
+[WORKSPACE_PANEL_TESTS.md](WORKSPACE_PANEL_TESTS.md) for the acceptance
+scenarios and test fixtures, and [ARCHITECTURE.md](ARCHITECTURE.md) for the
+current app structure this builds on.
 
 ## Problem
 

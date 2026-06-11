@@ -371,7 +371,67 @@ def gen_database() -> None:
     print(f"wrote database/webshop.db (200 customers, {oid} orders)")
 
 
+# --------------------------------------------------------------------------
+# images/ — deterministic JPEGs for vision/sub-agent tests
+# --------------------------------------------------------------------------
+# Distinct simple shapes so a vision model's description is trivially
+# verifiable. Needs Pillow (like openpyxl above: optional, skipped with a
+# warning when not importable).
+
+WHITE = (255, 255, 255)
+
+
+def gen_images() -> None:
+    try:
+        from PIL import Image
+    except ImportError:
+        print("WARNING: Pillow not importable — skipped images/")
+        return
+
+    out = ROOT / "images"
+    out.mkdir(parents=True, exist_ok=True)
+    s = 192
+    c = s // 2
+
+    def red_circle(x, y):
+        return (220, 30, 30) if (x - c) ** 2 + (y - c) ** 2 <= (s // 3) ** 2 else WHITE
+
+    def blue_square(x, y):
+        return (30, 60, 220) if s // 4 <= x < 3 * s // 4 and s // 4 <= y < 3 * s // 4 else WHITE
+
+    def green_triangle(x, y):
+        # Upward triangle: apex top-center, base at the bottom.
+        top, bottom = s // 6, 7 * s // 8
+        return (20, 160, 60) if top <= y < bottom and abs(x - c) <= (y - top) * 0.55 else WHITE
+
+    def yellow_stripes(x, y):
+        return (240, 200, 20) if (y // (s // 8)) % 2 == 0 else (20, 20, 20)
+
+    def purple_dots(x, y):
+        g = s // 4
+        return (140, 40, 180) if (x % g - g // 2) ** 2 + (y % g - g // 2) ** 2 <= (g // 4) ** 2 else WHITE
+
+    def orange_gradient(x, y):
+        t = x / (s - 1)
+        return (int(255 * t), int(120 * t), 0)
+
+    shapes = {
+        "red_circle.jpg": red_circle,
+        "blue_square.jpg": blue_square,
+        "green_triangle.jpg": green_triangle,
+        "yellow_stripes.jpg": yellow_stripes,
+        "purple_dots.jpg": purple_dots,
+        "orange_gradient.jpg": orange_gradient,
+    }
+    for name, fn in shapes.items():
+        img = Image.new("RGB", (s, s))
+        img.putdata([fn(x, y) for y in range(s) for x in range(s)])
+        img.save(out / name, "JPEG", quality=90)
+    print(f"wrote images/ ({len(shapes)} JPEGs, {s}x{s})")
+
+
 if __name__ == "__main__":
     gen_analyst()
     gen_forensics()
     gen_database()
+    gen_images()

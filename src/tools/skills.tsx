@@ -16,6 +16,7 @@ import {
 } from "@assistant-ui/react";
 import { GraduationCap } from "lucide-react";
 
+import { parseFrontmatter } from "@/lib/frontmatter";
 import * as ws from "@/lib/workspace";
 
 type Args = { query: string; max_results?: number };
@@ -47,23 +48,13 @@ const PARAMETERS = {
   additionalProperties: false,
 } as const;
 
-function parseFrontmatter(raw: string): {
+function parseSkill(raw: string): {
   name?: string;
   description?: string;
   body: string;
 } {
-  const m = raw.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (!m) return { body: raw };
-  const meta: Record<string, string> = {};
-  for (const line of m[1]!.split("\n")) {
-    const kv = line.match(/^(\w+):\s*(.+)$/);
-    if (kv) meta[kv[1]!.toLowerCase()] = kv[2]!.trim();
-  }
-  return {
-    name: meta.name,
-    description: meta.description,
-    body: raw.slice(m[0].length),
-  };
+  const { meta, body } = parseFrontmatter(raw);
+  return { name: meta.name, description: meta.description, body };
 }
 
 function score(skill: Skill, terms: string[]): number {
@@ -90,7 +81,7 @@ async function globalSkills(): Promise<Skill[]> {
       if (!e.isFile || !e.name.toLowerCase().endsWith(".md")) continue;
       const path = await join(dir, e.name);
       const raw = await readTextFile(path);
-      const { name, description, body } = parseFrontmatter(raw);
+      const { name, description, body } = parseSkill(raw);
       out.push({
         name: name ?? e.name.replace(/\.md$/i, ""),
         description: description ?? "",
@@ -112,7 +103,7 @@ function projectSkills(): Skill[] {
     if (!f.path.toLowerCase().endsWith(".md")) continue;
     try {
       const raw = ws.readFile(f.path);
-      const { name, description, body } = parseFrontmatter(raw);
+      const { name, description, body } = parseSkill(raw);
       out.push({
         name: name ?? (f.path.split("/").pop() ?? f.path).replace(/\.md$/i, ""),
         description: description ?? "",

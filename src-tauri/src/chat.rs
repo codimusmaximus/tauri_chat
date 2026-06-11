@@ -58,6 +58,19 @@ pub enum ContentBlock {
     // Redacted thinking has no text — just an opaque blob we must round-trip.
     #[serde(rename = "redacted_thinking")]
     RedactedThinking { data: String },
+    // Image input (vision models). Anthropic wire shape; openai.rs converts
+    // to the chat-completions `image_url` data-URI form.
+    #[serde(rename = "image")]
+    Image { source: ImageSource },
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct ImageSource {
+    /// Always "base64" for now.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub media_type: String,
+    pub data: String,
 }
 
 #[derive(Debug, Deserialize)]

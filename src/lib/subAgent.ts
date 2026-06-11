@@ -22,8 +22,11 @@ type StreamEvent =
 
 type Block =
   | { type: "text"; text: string }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } }
   | { type: "tool_use"; id: string; name: string; input: unknown }
   | { type: "tool_result"; tool_use_id: string; content: string; is_error?: true };
+
+export type ImageAttachment = { mediaType: string; data: string };
 
 type WireMessage = { role: "user" | "assistant"; content: Block[] };
 
@@ -201,7 +204,7 @@ async function streamTurn(
 
 // --- The loop ------------------------------------------------------------------
 
-const SYSTEM =
+const BASE_CONTRACT =
   "You are a focused sub-agent executing one task inside a data workspace. " +
   "Work autonomously — never ask questions; make reasonable assumptions. " +
   "Use the tools to read inputs and compute. Large outputs go to workspace files " +
@@ -221,17 +224,27 @@ export async function runSubAgent(opts: {
   runId: string;
   maxTurns?: number;
   signal?: AbortSignal;
+  /** Defined-agent body — prepended to the base sub-agent contract. */
+  system?: string;
+  /** Images attached to the initial message (vision models only). */
+  images?: ImageAttachment[];
 }): Promise<SubAgentRun> {
   const { task, model, runId, signal } = opts;
   const maxTurns = Math.min(opts.maxTurns ?? 12, 25);
-  const messages: WireMessage[] = [
-    { role: "user", content: [{ type: "text", text: task }] },
-  ];
+  const system = opts.system ? `${opts.system}\n\n${BASE_CONTRACT}` : BASE_CONTRACT;
+  const firstContent: Block[] = [{ type: "text", text: task }];
+  for (const img of opts.images ?? []) {
+    firstContent.push({
+      type: "image",
+      source: { type: "base64", media_type: img.mediaType, data: img.data },
+    });
+  }
+  const messages: WireMessage[] = [{ role: "user", content: firstContent }];
 
   let toolCalls = 0;
   for (let turn = 1; turn <= maxTurns; turn++) {
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-    const outcome = await streamTurn(model, SYSTEM, messages, signal);
+    const outcome = await streamTurn(model, system, messages, signal);
 
     if (outcome.stopReason !== "tool_use" || outcome.toolUses.length === 0) {
       return { text: outcome.text.trim(), turns: turn, toolCalls };

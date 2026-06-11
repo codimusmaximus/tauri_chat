@@ -32,6 +32,7 @@ import { ShowTableTool, ShowTableToolUI } from "@/tools/showTable";
 import { ShowChatTool, ShowChatToolUI } from "@/tools/showChat";
 import { ShowHtmlTool, ShowHtmlToolUI } from "@/tools/showHtml";
 import { OpenInPanelTool, OpenInPanelToolUI } from "@/tools/openInPanel";
+import { AgentTools } from "@/components/AgentTools";
 import { RunAgentTool, RunAgentToolUI } from "@/tools/runAgent";
 import { SearchSkillsTool, SearchSkillsToolUI } from "@/tools/skills";
 import { FILE_TOOLS } from "@/tools/files";
@@ -159,6 +160,7 @@ function ProjectScope() {
       <SearchSkillsToolUI />
       <RunAgentTool />
       <RunAgentToolUI />
+      <AgentTools />
       {FILE_TOOLS.map((Tool, i) => (
         <Tool key={i} />
       ))}

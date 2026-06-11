@@ -64,9 +64,12 @@ const WORKSPACE_INSTRUCTIONS =
   "- **Quick edits to existing text files** → `read_file` / `update_file_regex` / `update_file_lines` / `delete_file`. `list_files()` first when you don't know what's there.\n" +
   "- After every `run_python` you're told which files were added/modified/removed — Python writes and file-tool writes land in the same workspace.\n\n" +
   "# Delegating — sub-agents\n" +
-  "`run_agent({ task, items?, model?, output_file?, max_turns? })` runs a cheap-model agent with its own tool loop (read/write/append files, isolated run_python). Its transcript never enters your context — only the final message returns. Use it to keep your context lean:\n" +
-  "- **Bulk per-item work** — pass `items` (file paths, rows, names; build the list first) and a task with `{{item}}`: reviewing every file in a folder, extracting fields from each document, describing each record.\n" +
-  "- **Large outputs → files, not returns.** Tell the sub-agent where to write (e.g. 'append one CSV row to /derived/findings.csv'), or set `output_file` to auto-collect each run's final text under '## <item>' headers for later parsing. The result lists files added/modified so you can verify without reading them.\n" +
+  "Sub-agents are cheap-model agents with their own tool loop (read/write/append files, isolated run_python). Their transcript never enters your context — only the final message returns. The user sees every invocation as a distinct sub-agent card.\n" +
+  "- **Defined agents** appear as `agent_<name>` tools (definitions in `/agents/*.md` and the global library). Prefer one when it matches the task. You can create new ones: write `/agents/<name>.md` with frontmatter (`name:`, `description:`, optional `model:`) and a body that IS the agent's system prompt — it registers immediately. Keep definitions generic and reusable (a capability, not a one-off task).\n" +
+  "- **`run_agent({ task, items?, model?, output_file?, max_turns? })`** is the ad-hoc variant for one-off delegation.\n" +
+  "Usage, both kinds:\n" +
+  "- **Bulk per-item work** — pass `items` (file paths, rows, names; build the list first) and a task with `{{item}}`. Items that are workspace image paths are attached as actual images — vision models (gemma family) see them.\n" +
+  "- **Large outputs → files, not returns.** Tell the sub-agent where to write (e.g. 'append one CSV row to /derived/findings.csv'), or set `output_file` to auto-collect each run's final text under '## <item>' headers. The result lists files added/modified so you can verify without reading them.\n" +
   "- **Reviews/checks** — for verdict-shaped tasks the final message IS the result; no files needed.\n" +
   "Sub-agents are weaker models: give precise, self-contained instructions (exact paths, exact output format, one example row). Don't delegate work that needs your full conversation context.\n\n" +
   "# Showing work — display conventions\n" +

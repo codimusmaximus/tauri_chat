@@ -90,7 +90,31 @@ pub fn build_messages(system: Option<&str>, messages: &[ChatMessage]) -> Vec<Val
                     })
                     .collect::<Vec<_>>()
                     .join("\n\n");
-                if !text.is_empty() {
+                let images: Vec<Value> = m
+                    .content
+                    .iter()
+                    .filter_map(|b| match b {
+                        ContentBlock::Image { source } => Some(json!({
+                            "type": "image_url",
+                            "image_url": {
+                                "url": format!(
+                                    "data:{};base64,{}",
+                                    source.media_type, source.data
+                                ),
+                            },
+                        })),
+                        _ => None,
+                    })
+                    .collect();
+                if !images.is_empty() {
+                    // Multimodal: content must be a parts array.
+                    let mut parts = Vec::new();
+                    if !text.is_empty() {
+                        parts.push(json!({ "type": "text", "text": text }));
+                    }
+                    parts.extend(images);
+                    out.push(json!({ "role": "user", "content": parts }));
+                } else if !text.is_empty() {
                     out.push(json!({ "role": "user", "content": text }));
                 }
             }
@@ -386,6 +410,46 @@ mod tests {
         assert_eq!(out[1]["content"], "hi");
         assert_eq!(out[2]["role"], "assistant");
         assert_eq!(out[2]["content"], "hello");
+    }
+
+    #[test]
+    fn image_blocks_become_image_url_parts() {
+        let messages = vec![ChatMessage {
+            role: "user".into(),
+            content: vec![
+                ContentBlock::Text {
+                    text: "what is this?".into(),
+                },
+                ContentBlock::Image {
+                    source: crate::chat::ImageSource {
+                        kind: "base64".into(),
+                        media_type: "image/png".into(),
+                        data: "AAAA".into(),
+                    },
+                },
+            ],
+        }];
+        let out = build_messages(None, &messages);
+        assert_eq!(out.len(), 1);
+        let parts = out[0]["content"].as_array().expect("parts array");
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0]["type"], "text");
+        assert_eq!(parts[0]["text"], "what is this?");
+        assert_eq!(parts[1]["type"], "image_url");
+        assert_eq!(
+            parts[1]["image_url"]["url"],
+            "data:image/png;base64,AAAA"
+        );
+    }
+
+    #[test]
+    fn text_only_user_message_stays_a_plain_string() {
+        let messages = vec![ChatMessage {
+            role: "user".into(),
+            content: vec![ContentBlock::Text { text: "hi".into() }],
+        }];
+        let out = build_messages(None, &messages);
+        assert_eq!(out[0]["content"], "hi");
     }
 
     #[test]

@@ -2,15 +2,24 @@
 // cards (accent border, SUB-AGENT label, model shown, live progress) — when
 // the model delegates, the user should see it immediately and unmistakably.
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Bot, CheckCircle2, ChevronDown, ChevronRight, XCircle } from "lucide-react";
 
 import type { AgentRunResult, AgentTaskArgs } from "@/lib/agentRun";
+import { subscribePyodideStatus, type PyodideStatus } from "@/lib/pyodide";
 import { getAgentProgress, subscribeAgentProgress } from "@/lib/subAgent";
 import { cn } from "@/lib/utils";
 
 function useAgentProgress(key: string) {
   return useSyncExternalStore(subscribeAgentProgress, () => getAgentProgress(key));
+}
+
+/** Pyodide's first boot downloads ~100MB of packages — without surfacing it,
+ * a sub-agent's first run_python looks like a hang. */
+function usePyodideLoading(): string | null {
+  const [status, setStatus] = useState<PyodideStatus>({ state: "idle" });
+  useEffect(() => subscribePyodideStatus(setStatus), []);
+  return status.state === "loading" ? status.stage : null;
 }
 
 export function AgentCard({
@@ -31,6 +40,7 @@ export function AgentCard({
   running: boolean;
 }) {
   const progress = useAgentProgress(toolCallId);
+  const pyodideStage = usePyodideLoading();
   const [showDetails, setShowDetails] = useState(false);
   const taskLine = (args?.task ?? "").split("\n")[0] ?? "";
   const res = typeof result === "object" && result !== null ? result : undefined;
@@ -77,9 +87,15 @@ export function AgentCard({
         )}
       </div>
 
-      {running && progress?.current && (
-        <div className="truncate border-t px-3 py-1 font-mono text-[10px] text-muted-foreground">
-          ▸ {progress.current}
+      {running && (progress?.current || progress?.note || pyodideStage) && (
+        <div className="border-t px-3 py-1 font-mono text-[10px] text-muted-foreground">
+          {progress?.current && <div className="truncate">▸ {progress.current}</div>}
+          {progress?.note && (
+            <div className="truncate animate-pulse">{progress.note}</div>
+          )}
+          {pyodideStage && (
+            <div className="truncate text-amber-600">python runtime: {pyodideStage}</div>
+          )}
         </div>
       )}
 

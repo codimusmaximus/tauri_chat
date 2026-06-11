@@ -4,7 +4,7 @@
 // image auto-attach for vision, large-output handling, progress reporting,
 // workspace diff.
 
-import { getConfig } from "./models";
+import { availableModels, getConfig } from "./models";
 import {
   clearAgentProgress,
   renderItemTask,
@@ -75,9 +75,26 @@ export async function executeAgentTask(
   overrides?: { system?: string; model?: string; agentName?: string },
 ): Promise<AgentRunResult> {
   const cfg = await getConfig();
-  const model =
+  let model =
     args.model || overrides?.model || cfg.smallModel || cfg.defaultModel || "";
   if (!model) throw new Error("no model available (set small_model in config)");
+  // The orchestrator may pass any model name — validate against what the
+  // config actually offers and return a pick-from list on a miss, so one
+  // failed call (not N item failures) is enough to self-correct.
+  const options = (await availableModels().catch(() => [])).map((o) => o.id);
+  if (options.length > 0 && !options.includes(model)) {
+    const bareMatches = options.filter(
+      (id) => id.split("/").slice(1).join("/") === model,
+    );
+    if (bareMatches.length === 1) {
+      model = bareMatches[0]!;
+    } else {
+      throw new Error(
+        `Model "${model}" is not available. Pick from: ${options.join(", ")}` +
+          (cfg.smallModel ? ` (default: ${cfg.smallModel})` : ""),
+      );
+    }
+  }
   const signal = (ctx as { abortSignal?: AbortSignal } | undefined)?.abortSignal;
   const progressKey =
     (ctx as { toolCallId?: string } | undefined)?.toolCallId ?? "agent-run";
@@ -106,6 +123,14 @@ export async function executeAgentTask(
         maxTurns: args.max_turns,
         signal,
         system: overrides?.system,
+        onActivity: (note) =>
+          setAgentProgress(progressKey, {
+            total: 1,
+            done: 0,
+            current: null,
+            failed: 0,
+            note,
+          }),
       });
       if (run.text.length > RETURN_CAP) {
         const path = `${SPILL_DIR}/${runId}.md`;
@@ -135,6 +160,14 @@ export async function executeAgentTask(
             signal,
             system: overrides?.system,
             images: imagesForItem(item),
+            onActivity: (note) =>
+              setAgentProgress(progressKey, {
+                total: list.length,
+                done: i,
+                current: item,
+                failed: result.items_failed,
+                note,
+              }),
           });
           if (result.output_file) {
             const prev = ws.exists(result.output_file)
@@ -153,6 +186,16 @@ export async function executeAgentTask(
             ok: false,
             summary: err instanceof Error ? err.message : String(err),
           });
+          // Systematic failure (bad model, missing capability): bail after
+          // two identical-looking failures instead of burning the whole list.
+          if (results.length >= 2 && results.every((r) => !r.ok)) {
+            results.push({
+              item: "(remaining items skipped)",
+              ok: false,
+              summary: "first runs all failed — fix the task/model and retry",
+            });
+            break;
+          }
         }
       }
       result.results = results;

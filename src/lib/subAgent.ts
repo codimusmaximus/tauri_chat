@@ -147,6 +147,8 @@ type TurnOutcome = {
   stopReason: string;
 };
 
+const TURN_TIMEOUT_MS = 180_000;
+
 async function streamTurn(
   model: string,
   system: string,
@@ -180,22 +182,41 @@ async function streamTurn(
     };
   });
 
+  // A stuck upstream stream must not hang the whole run: race the work
+  // against a hard per-turn timeout and the abort signal, and tell Rust to
+  // drop the connection in both cases.
+  let abortReject: ((err: unknown) => void) | null = null;
+  const abortedP = new Promise<never>((_, reject) => {
+    abortReject = reject;
+  });
   const onAbort = () => {
     invoke("chat_cancel", { streamId }).catch(() => {});
+    abortReject?.(new DOMException("aborted", "AbortError"));
   };
   signal?.addEventListener("abort", onAbort, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutP = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      invoke("chat_cancel", { streamId }).catch(() => {});
+      reject(new Error(`sub-agent turn timed out after ${TURN_TIMEOUT_MS / 1000}s`));
+    }, TURN_TIMEOUT_MS);
+  });
   try {
-    await invoke<void>("chat_stream", {
-      model,
-      system,
-      messages,
-      tools: TOOL_DEFS,
-      thinkingBudget: undefined,
-      streamId,
-      onEvent: channel,
-    });
-    await done;
+    const work = (async () => {
+      await invoke<void>("chat_stream", {
+        model,
+        system,
+        messages,
+        tools: TOOL_DEFS,
+        thinkingBudget: undefined,
+        streamId,
+        onEvent: channel,
+      });
+      await done;
+    })();
+    await Promise.race([work, timeoutP, abortedP]);
   } finally {
+    clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
   }
   if (signal?.aborted) throw new DOMException("aborted", "AbortError");
@@ -228,6 +249,8 @@ export async function runSubAgent(opts: {
   system?: string;
   /** Images attached to the initial message (vision models only). */
   images?: ImageAttachment[];
+  /** Live activity notes ("turn 2/12", "run_python…") for progress UIs. */
+  onActivity?: (note: string) => void;
 }): Promise<SubAgentRun> {
   const { task, model, runId, signal } = opts;
   const maxTurns = Math.min(opts.maxTurns ?? 12, 25);
@@ -244,6 +267,7 @@ export async function runSubAgent(opts: {
   let toolCalls = 0;
   for (let turn = 1; turn <= maxTurns; turn++) {
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+    opts.onActivity?.(`turn ${turn}/${maxTurns} — calling ${model.split("/").pop()}`);
     const outcome = await streamTurn(model, system, messages, signal);
 
     if (outcome.stopReason !== "tool_use" || outcome.toolUses.length === 0) {
@@ -262,6 +286,7 @@ export async function runSubAgent(opts: {
       }
       assistantBlocks.push({ type: "tool_use", id: t.id, name: t.name, input });
       toolCalls++;
+      opts.onActivity?.(`turn ${turn}/${maxTurns} — ${t.name}`);
       try {
         const content = await executeTool(t.name, input, runId, signal);
         resultBlocks.push({ type: "tool_result", tool_use_id: t.id, content });
@@ -299,6 +324,8 @@ export type AgentProgress = {
   done: number;
   current: string | null;
   failed: number;
+  /** What the engine is doing right now ("turn 2/12 — run_python"). */
+  note?: string | null;
 };
 
 const progress = new Map<string, AgentProgress>();

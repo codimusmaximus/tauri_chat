@@ -42,12 +42,31 @@ function notify() {
   for (const cb of subscribers) cb();
 }
 
+// Last disk-mirror failure, surfaced in the UI (WorkspaceFilesButton). A
+// silently failing mirror means "persistence" quietly becomes session-only —
+// that must be visible, not just a console line.
+let diskError: string | null = null;
+
+export function getDiskError(): string | null {
+  return diskError;
+}
+
+function setDiskError(err: unknown | null): void {
+  const next = err === null ? null : err instanceof Error ? err.message : String(err);
+  if (next === diskError) return;
+  diskError = next;
+  notify();
+}
+
 function mirrorWrite(path: string, data: Uint8Array): void {
   const tid = currentThreadId;
   if (!tid) return;
-  persistFile(tid, path, data).catch((err) =>
-    console.error("[workspace] disk write failed", tid, path, err),
-  );
+  persistFile(tid, path, data)
+    .then(() => setDiskError(null))
+    .catch((err) => {
+      console.error("[workspace] disk write failed", tid, path, err);
+      setDiskError(err);
+    });
 }
 
 function mirrorDelete(path: string): void {

@@ -314,6 +314,11 @@ export function WorkspaceFilesButton() {
           )}
         </div>
 
+        {ws.getDiskError() && (
+          <div className="border-t bg-destructive/10 px-3 py-1.5 text-[11px] text-destructive">
+            Disk sync failing — files are session-only right now: {ws.getDiskError()}
+          </div>
+        )}
         <div className="border-t bg-muted/30 px-3 py-2">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="text-[10px] uppercase tracking-wide text-muted-foreground">

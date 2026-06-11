@@ -12,24 +12,23 @@ import {
   availableModels,
   getConfig,
   labelForModel,
-  setThreadModelOverride,
-  useThreadModelOverride,
   type ModelOption,
 } from "@/lib/models";
+import { setProjectModel, useCurrentProjectModel } from "@/lib/projects";
 import { cn } from "@/lib/utils";
 
 /**
- * Composer dropdown that picks the model for the current thread.
+ * Composer dropdown that picks the model for the current PROJECT.
  *
- * - No override set → use the Settings default (which itself falls back to
+ * - No project model set → the Settings default (which itself falls back to
  *   the ai-playground.json default `model`).
- * - Picking a model overrides it for this thread only (in-memory, like the
- *   thinking toggle); "Default" at the top clears the override.
+ * - Picking a model persists it on the project (projects.json) — every chat
+ *   in the project uses it, and it survives restarts. "Default" clears it.
  * - The list comes from ai-playground.json; providers without declared models are
  *   asked live via their /models endpoint (e.g. the LiteLLM hub).
  */
 export function ModelPicker() {
-  const override = useThreadModelOverride();
+  const override = useCurrentProjectModel();
   const [open, setOpen] = useState(false);
   const [globalDefault, setGlobalDefault] = useState<string>("");
   const [models, setModels] = useState<ModelOption[] | null>(null);
@@ -90,7 +89,7 @@ export function ModelPicker() {
           label={`Default (${labelForModel(globalDefault, models)})`}
           selected={override === undefined}
           onSelect={() => {
-            setThreadModelOverride(undefined);
+            setProjectModel(undefined);
             setOpen(false);
           }}
         />
@@ -110,7 +109,7 @@ export function ModelPicker() {
               label={m.label}
               selected={override === m.id}
               onSelect={() => {
-                setThreadModelOverride(m.id);
+                setProjectModel(m.id);
                 setOpen(false);
               }}
             />

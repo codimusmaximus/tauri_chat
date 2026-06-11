@@ -12,6 +12,9 @@ export type StoredProject = {
   id: string;
   name: string;
   createdAt: number;
+  /** Project-level model override (provider/model-id); persisted. Falls back
+   * to Settings.model, then the config default. */
+  model?: string;
 };
 
 type Data = {
@@ -119,6 +122,28 @@ export function createProject(name: string): StoredProject {
   persist();
   notify();
   return project;
+}
+
+/** Persisted model for the current project; undefined = inherit defaults. */
+export function getCurrentProjectModel(): string | undefined {
+  return getCurrentProject().model;
+}
+
+export function setProjectModel(model: string | undefined): void {
+  const id = data.current;
+  data = {
+    ...data,
+    projects: data.projects.map((p) => (p.id === id ? { ...p, model } : p)),
+  };
+  persist();
+  notify();
+}
+
+export function useCurrentProjectModel(): string | undefined {
+  return useSyncExternalStore(
+    (cb) => subscribeProjects(cb),
+    () => getCurrentProjectModel(),
+  );
 }
 
 export function renameProject(id: string, name: string): void {

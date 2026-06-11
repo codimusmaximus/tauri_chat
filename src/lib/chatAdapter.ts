@@ -12,6 +12,7 @@ import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { getThreadThinkingBudget } from "./thinking";
 import { getThreadModel } from "./models";
+import { getCurrentProjectModel } from "./projects";
 import { loadSettings } from "./settings";
 import { setRunActive } from "@/workspace/state";
 import {
@@ -396,7 +397,9 @@ const baseAdapter: ChatModelAdapter = {
     const settings = await loadSettings();
     // Per-thread override > global setting. Returning null disables thinking.
     const thinkingBudget = getThreadThinkingBudget(settings.thinkingBudget);
-    const model = getThreadModel(settings.model);
+    // Per-thread override (in-memory) > project model (persisted) > Settings
+    // default > config default (resolved backend-side when this is "").
+    const model = getThreadModel(getCurrentProjectModel() ?? settings.model);
 
     const conversation = toRustMessages(messages);
     const tools = toolsForAnthropic(context.tools);

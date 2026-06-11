@@ -158,6 +158,20 @@ const TEXT_EXT_BY_MIME: Record<string, string> = {
   ".xls": "application/vnd.ms-excel",
   ".db": "application/vnd.sqlite3",
   ".sqlite": "application/vnd.sqlite3",
+  ".bmp": "image/bmp",
+  ".tif": "image/tiff",
+  ".tiff": "image/tiff",
+  ".mp4": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+  ".mkv": "video/x-matroska",
+  ".avi": "video/x-msvideo",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".ogg": "audio/ogg",
+  ".opus": "audio/opus",
+  ".flac": "audio/flac",
 };
 
 export function inferMime(path: string): string {

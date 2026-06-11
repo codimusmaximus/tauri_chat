@@ -39,8 +39,26 @@ describe("viewer bidding", () => {
     expect(pickViewer(g)?.id).toBe("graph");
   });
 
-  it("file viewer takes images and json", () => {
-    expect(pickViewer(file("/plot.png", "image/png", false))?.id).toBe("file");
+  it("media viewers take images, video, audio and pdf", () => {
+    expect(pickViewer(file("/plot.png", "image/png", false))?.id).toBe("image");
+    expect(pickViewer(file("/clip.mp4", "video/mp4", false))?.id).toBe("video");
+    expect(pickViewer(file("/rec.mp3", "audio/mpeg", false))?.id).toBe("audio");
+    expect(pickViewer(file("/doc.pdf", "application/pdf", false))?.id).toBe("pdf");
+  });
+
+  it("excel viewer takes workbooks", () => {
+    expect(
+      pickViewer(
+        file(
+          "/sales.xlsx",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          false,
+        ),
+      )?.id,
+    ).toBe("excel");
+  });
+
+  it("json still goes to the file viewer", () => {
     expect(pickViewer(file("/data.json", "application/json"))?.id).toBe("file");
   });
 

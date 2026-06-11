@@ -13,6 +13,7 @@ import {
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { appendManifest, importFile, type ImportedMeta } from "@/lib/importFiles";
 import { getCurrentProjectId } from "@/lib/projects";
 import * as ws from "@/lib/workspace";
 import { cn } from "@/lib/utils";
@@ -114,8 +115,9 @@ export function WorkspaceFilesButton() {
     setOpen(false);
   };
 
-  // Native picker → workspace. This is how binary files (.db, .xlsx) get in:
-  // the chat attachment adapter only accepts text.
+  // Native picker → import pipeline → workspace. This is how binary files
+  // (.db, .xlsx, media) get in: the chat attachment adapter only accepts
+  // text. Every import is hashed and logged to /_meta/imports.csv.
   const onAddFiles = async () => {
     try {
       const { open: openDialog } = await import("@tauri-apps/plugin-dialog");
@@ -129,17 +131,17 @@ export function WorkspaceFilesButton() {
       const dir = paths[0]!.slice(0, paths[0]!.lastIndexOf("/"));
       if (dir) localStorage.setItem(LAST_ADD_DIR_KEY, dir);
       const { readFile } = await import("@tauri-apps/plugin-fs");
-      let first: string | null = null;
+      const metas: ImportedMeta[] = [];
       for (const p of paths) {
         const data = await readFile(p);
         const name = p.split(/[\\/]/).pop();
         if (!name) continue;
-        const res = ws.writeFile(`/${name}`, data);
-        first ??= res.path;
+        metas.push(await importFile(`/${name}`, data, p));
       }
+      appendManifest(metas);
       // A single picked file is clearly "I want to look at this" — open it.
-      if (first && paths.length === 1) {
-        onOpenInPanel(first);
+      if (metas.length === 1) {
+        onOpenInPanel(metas[0]!.path);
       }
     } catch (err) {
       console.error("[workspace-files] add failed", err);
@@ -166,7 +168,7 @@ export function WorkspaceFilesButton() {
 
       const { readDir, readFile } = await import("@tauri-apps/plugin-fs");
       const queue: { abs: string; rel: string }[] = [{ abs: root, rel: "" }];
-      let added = 0;
+      const metas: ImportedMeta[] = [];
       let skipped = 0;
       while (queue.length > 0) {
         const { abs, rel } = queue.shift()!;
@@ -178,7 +180,7 @@ export function WorkspaceFilesButton() {
             continue;
           }
           if (!entry.isFile) continue;
-          if (added >= MAX_FILES) {
+          if (metas.length >= MAX_FILES) {
             skipped++;
             continue;
           }
@@ -187,10 +189,10 @@ export function WorkspaceFilesButton() {
             skipped++;
             continue;
           }
-          ws.writeFile(`/${rootName}/${childRel}`, data);
-          added++;
+          metas.push(await importFile(`/${rootName}/${childRel}`, data, childAbs));
         }
       }
+      appendManifest(metas);
       if (skipped > 0) {
         console.warn(`[workspace-files] folder import skipped ${skipped} files (caps)`);
       }

@@ -44,9 +44,10 @@ const WORKSPACE_INSTRUCTIONS =
   "# Workspace\n" +
   "You have a project workspace — a flat namespace of files with paths like `/sales.csv`. " +
   "Files persist to disk and are shared by every chat in the current project (other chats' files are visible here; yours outlive this conversation). Projects are isolated from each other. " +
-  "`run_python`'s working directory IS the workspace root, so `pd.read_csv('sales.csv')` just works. Uploaded files land at the path shown in the upload notification.\n\n" +
+  "`run_python`'s working directory IS the workspace root, so `pd.read_csv('sales.csv')` just works. Uploaded files land at the path shown in the upload notification. " +
+  "Every file the user imports is logged to `/_meta/imports.csv` (imported_at, path, size, mime, sha256, source, extra) — read it for inventory and integrity checks instead of re-hashing; treat it as append-only, never edit it.\n\n" +
   "# The panel (the user's screen)\n" +
-  "Next to the chat is a panel where the user views workspace files: tables (sort/filter), markdown notes, HTML artifacts, graphs, images, hex for binaries. " +
+  "Next to the chat is a panel where the user views workspace files: tables (sort/filter), Excel workbooks (sheet tabs), markdown notes, HTML artifacts, graphs, images, video, audio, PDFs, hex for binaries. " +
   "Both of you drive it — your display tools open files there; the user clicks files, links, and cards. If the user is navigating it themselves, your opens may be deferred to a card in the chat instead of switching their view; that's expected, don't retry. " +
   "Chat shows compact cards for display calls; the panel holds the real content.\n\n" +
   "# Working principles\n" +

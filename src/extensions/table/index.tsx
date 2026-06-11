@@ -11,6 +11,11 @@ import { parseCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import type { FileMeta, ViewerPlugin, ViewerProps } from "@/workspace/types";
 
+// Circular on purpose: excel.tsx pulls Grid from here. Safe because Grid is
+// a hoisted function declaration and excelViewer is only referenced after
+// both modules finish evaluating.
+import { excelViewer } from "./excel";
+
 const MAX_ROWS = 200_000;
 const ROW_H = 26;
 const OVERSCAN = 12;
@@ -42,7 +47,7 @@ function TableViewer({ path, host }: ViewerProps) {
   return <Grid key={tick} header={parsed.header} rows={parsed.rows} truncated={parsed.truncated} />;
 }
 
-function Grid({
+export function Grid({
   header,
   rows,
   truncated,
@@ -214,5 +219,5 @@ export const tableViewer: ViewerPlugin = {
 
 export const tableExtension = {
   id: "table",
-  viewers: [tableViewer],
+  viewers: [tableViewer, excelViewer],
 };

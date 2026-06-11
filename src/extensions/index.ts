@@ -12,6 +12,7 @@ import { fileViewerExtension } from "./file-viewer";
 import { graphExtension } from "./graph";
 import { htmlExtension } from "./html";
 import { markdownExtension } from "./markdown";
+import { mediaExtension } from "./media";
 import { tableExtension } from "./table";
 
 export const EXTENSIONS: WorkspaceExtension[] = [
@@ -19,6 +20,7 @@ export const EXTENSIONS: WorkspaceExtension[] = [
   tableExtension,
   markdownExtension,
   graphExtension,
+  mediaExtension,
   htmlExtension,
   fileViewerExtension,
 ];

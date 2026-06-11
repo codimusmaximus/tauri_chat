@@ -415,13 +415,15 @@ def gen_images() -> None:
         t = x / (s - 1)
         return (int(255 * t), int(120 * t), 0)
 
+    # Neutral numbered names: the filename must not leak the content, so a
+    # vision test can't be passed by reading the path.
     shapes = {
-        "red_circle.jpg": red_circle,
-        "blue_square.jpg": blue_square,
-        "green_triangle.jpg": green_triangle,
-        "yellow_stripes.jpg": yellow_stripes,
-        "purple_dots.jpg": purple_dots,
-        "orange_gradient.jpg": orange_gradient,
+        "img_01.jpg": red_circle,
+        "img_02.jpg": blue_square,
+        "img_03.jpg": green_triangle,
+        "img_04.jpg": yellow_stripes,
+        "img_05.jpg": purple_dots,
+        "img_06.jpg": orange_gradient,
     }
     for name, fn in shapes.items():
         img = Image.new("RGB", (s, s))

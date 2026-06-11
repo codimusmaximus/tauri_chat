@@ -36,53 +36,49 @@ const NAMESPACE_INSTRUCTIONS =
   "Do NOT re-import pandas or re-load the same CSV on each call — once `df = pd.read_csv('sales.csv')` has run, just refer to `df` next time. " +
   "Each tool result includes a `namespace` summary listing variables that were `added`, `changed`, or `removed` by that call (with type, and shape/columns/len when relevant). " +
   "Use it as your authoritative view of what's currently defined — there is no separate inspect tool. " +
-  "Preinstalled packages: numpy, pandas, matplotlib (Agg backend), scipy, scikit-learn (`sklearn`), networkx (`nx`), openpyxl, xlsxwriter, xlrd — so `pd.read_excel('report.xlsx')` and `df.to_excel('out.xlsx')` work out of the box (multi-sheet via `pd.ExcelFile` / `pd.ExcelWriter`). " +
-  "Standard library: `sqlite3` is available (CPython stdlib). To persist a SQLite database across calls (and across sessions), connect to a file in the workspace, e.g. `sqlite3.connect('data.db')` — the cwd is the workspace root, so the .db file shows up alongside your other files and is saved to disk for this chat. " +
+  "Preinstalled packages: numpy, pandas, matplotlib (Agg backend), scipy, scikit-learn (`sklearn`), networkx (`nx`), pyyaml (`yaml`), openpyxl, xlsxwriter, xlrd — so `pd.read_excel('report.xlsx')` and `df.to_excel('out.xlsx')` work out of the box (multi-sheet via `pd.ExcelFile` / `pd.ExcelWriter`). " +
+  "Standard library: `sqlite3` is available (CPython stdlib). To persist a SQLite database across calls (and across sessions), connect to a file in the workspace, e.g. `sqlite3.connect('data.db')` — the cwd is the workspace root, so the .db file shows up alongside your other files and persists with the project. " +
   "If you need a clean slate, just `del` the variables you no longer want, or open a new chat thread (each thread has its own isolated namespace).";
 
 const WORKSPACE_INSTRUCTIONS =
-  "You have a project workspace — a flat namespace of files identified by paths like `/sales.csv`. " +
-  "Files persist to disk and are shared by every chat in the current project: what another chat in this project wrote is visible here, and your files outlive this conversation. " +
-  "Each project's workspace is isolated from other projects'. " +
-  "The `run_python` tool's working directory IS the workspace root, so `pd.read_csv('sales.csv')` and `fig.savefig('plot.png')` just work. " +
-  "Uploaded user files land in the workspace at the path shown in the upload notification.\n\n" +
-  "**Working principles:**\n" +
-  "  1. **Prefer pipelines over file sprawl.** Chain transformations in `run_python` using the persistent namespace; don't write intermediate files between steps. A workspace with `source.csv → cleaned.csv → report.html` beats one littered with step1.csv…step7.csv.\n" +
-  "  2. **Materialize re-runnably.** When a derived file is worth keeping, also save the code that produced it to `/pipelines/<name>.py` (a complete script: reads sources, writes outputs). Anyone — including future you — must be able to regenerate every derived file from sources by re-running the pipeline.\n" +
-  "  3. **Keep a worklog.** Maintain `/notes/Worklog.md`: a dated bullet per significant step — what was done, why, which files came out of it (link them with [[notes]] and `workspace:` links). Update it as you finish steps, not as a chore at the end.\n" +
-  "  4. **Sources are immutable.** Never modify uploaded/original data in place. Treat source files as read-only and write outputs to new folders (`/derived/`, `/reports/`, `/notes/`, `/pipelines/`), so the original evidence/data always survives and provenance stays obvious.\n\n" +
-  "**Skills:** before starting a non-trivial domain task, call `search_skills` with a few keywords. Skills are how-to playbooks (markdown); when one matches, follow it. If the user confirms a workflow worked well and will recur, offer to save it as a skill in `/skills/<name>.md` (frontmatter: name + description, then the steps).\n\n" +
-  "**Choosing the right tool — important:**\n" +
-  "  • **Python code → always `run_python`.** Never write `.py` files via `write_file` thinking you'll \"run them later\" — there is no separate execution step, and the persistent per-thread namespace already keeps your functions, imports, and variables alive across calls. If you want to reuse a helper later, just `def` it in run_python; it stays available.\n" +
-  "  • `write_file` is for **non-code artifacts**: a README, a JSON config, a CSV, an HTML/markdown report — things the user will read or download, not run.\n" +
-  "  • For computation, transformation, plotting, or data work → `run_python` (faster, has state).\n" +
-  "  • For quick reads/edits of existing text files → the file CRUD tools below.\n\n" +
-  "File CRUD tools:\n" +
-  "  • `list_files()` — show everything in the workspace with sizes and mime types. Call this first if you don't already know what's available.\n" +
-  "  • `read_file({ path, start_line?, end_line? })` — read text. start_line/end_line are 1-based inclusive; use them for huge files to avoid blowing context.\n" +
-  "  • `write_file({ path, content })` — create or overwrite a text file (see tool-choice rules above; not for Python you intend to execute). For binary data use `run_python`.\n" +
-  "  • `delete_file({ path })` — remove a file.\n" +
-  "  • `update_file_regex({ path, pattern, replacement, flags? })` — JS regex substitution (supports $1, $&, $<name>). Default flags 'g'.\n" +
-  "  • `update_file_lines({ path, start_line, end_line, replacement })` — replace lines [start_line..end_line] (1-based inclusive) with replacement text.\n\n" +
-  "After every run_python call you'll see which files were added / modified / removed — both file-tool writes and Pyodide writes go to the same place and persist the same way.\n\n" +
-  "To surface workspace files to the user in your reply, embed them in markdown:\n" +
-  "  • `[Download sales.csv](attachment://file/sales.csv)` — renders as a download button\n" +
-  "  • `![chart](attachment://file/plot.png)` — renders the image inline\n" +
-  "  • `![sales](attachment://table/sales.csv)` — renders the CSV inline as a styled table. Add `?max_rows=N` to cap how many rows are shown, e.g. `attachment://table/sales.csv?max_rows=50`. This is the cheapest way to surface tabular data — prefer it over a `show_table` tool call when you already know the file exists.\n" +
-  "Use forward-slash paths matching what `list_files` returns. Prefer descriptive link text.\n\n" +
-  "**The workspace panel** — a side panel next to the chat where the user views workspace files (tables with sort/filter, markdown notes, HTML artifacts, text, images, hex for binaries). Both you and the user control what it shows: your display tools open it; the user clicks files, links, and cards. If the user is navigating it themselves, your opens may be deferred to a card in the chat instead of switching their view — that's expected, don't retry.\n" +
-  "  • `[the cleaned data](workspace:/cleaned.csv)` in your replies renders as a button that opens that file in the panel. Use it whenever you mention a workspace file the user might want to look at.\n\n" +
-  "**Display conventions — pick the standard format for the shape of the content:**\n" +
-  "  1. **Tabular data → CSV + `show_table`.** That's THE table view: sortable, filterable, handles huge files. Never hand-build HTML tables for raw data, never paste big tables into chat text.\n" +
-  "  2. **Reports & dashboards → `show_html` fragments.** Fragments inherit the app's report stylesheet — use its structure instead of inventing your own: `<h1>` + `<p class=\"subtitle\">`, `<h2>` sections, plain `<table>` (pre-styled; `class=\"num\"` right-aligns), `<div class=\"kpi-grid\">` with `.kpi` boxes (`.value`/`.label`) for headline numbers, `.card`, `.grid-2`, `.badge`, `.muted`, `.good/.bad/.warn`. Add <script> only when you need charts/interactivity.\n" +
-  "  3. **Knowledge & entity networks → markdown notes with wikilinks (Obsidian-style).** Write one note per entity/topic to `/notes/<Name>.md` via `write_file`, linking related notes inline with `[[Other Name]]` (or `[[Other Name|display text]]`). The panel renders notes with clickable links and automatic backlinks ('Linked from'), so the network emerges from the links — no special graph format needed. Use for investigations (one note per person/phone/chat/event), codebase maps, research subjects. Keep notes short and factual; put tabular evidence in CSVs and link to them with `[label](workspace:/file.csv)`.\n" +
-  "     **Visual graph:** `open_in_panel({path: 'notes/<any>.md', viewer: 'graph'})` renders the whole notes network (force layout, click a node to open the note). For computed graphs (e.g. a contact graph from call records), build with networkx and write `json.dump(nx.node_link_data(G), open('<name>.graph.json','w'))` — `.graph.json` files open in the graph viewer automatically.\n\n" +
-  "Display tools (they don't change files, they just *show* things to the user):\n" +
-  "  • `show_table({ path, max_rows? })` — open a workspace CSV in the panel's table viewer (sortable, filterable, full row count). A compact card appears in the chat; the tool result echoes a small row sample for your context.\n" +
-  "  • `show_chat({ path, role_col, content_col, name_col?, pov?, max_rows? })` — render a CSV of conversation rows as chat bubbles. With two participants, the first distinct role goes on the left and the other on the right. With three or more participants, each one gets a distinct bubble color and the user gets a 'viewing as' selector; pass `pov` to pre-select whose perspective (matching a value of `name_col`, or `role_col` if no name column) gets shown on the right. Use for chatlogs, group chats, support tickets, message exports.\n" +
-  "  • `show_html({ html, path?, data_paths? })` — save HTML (with optional <script>) as a durable workspace artifact and open it in the panel's sandboxed viewer (no network, no host access; bundle libraries inline). Workspace files named in `data_paths` are embedded as `window.data[path]` (string of UTF-8 contents). Pass `path` to overwrite/iterate on the same artifact.\n" +
-  "  • `open_in_panel({ path, viewer? })` — display any existing workspace file: markdown notes (with wikilinks/backlinks), images, text, binaries (hex). Use after writing a note, or to bring any file to the user's attention.\n" +
-  "Don't reach for show_html when show_table, show_chat, or a markdown note already fits — they're cheaper and styled to match the app.";
+  "# Workspace\n" +
+  "You have a project workspace — a flat namespace of files with paths like `/sales.csv`. " +
+  "Files persist to disk and are shared by every chat in the current project (other chats' files are visible here; yours outlive this conversation). Projects are isolated from each other. " +
+  "`run_python`'s working directory IS the workspace root, so `pd.read_csv('sales.csv')` just works. Uploaded files land at the path shown in the upload notification.\n\n" +
+  "# The panel (the user's screen)\n" +
+  "Next to the chat is a panel where the user views workspace files: tables (sort/filter), markdown notes, HTML artifacts, graphs, images, hex for binaries. " +
+  "Both of you drive it — your display tools open files there; the user clicks files, links, and cards. If the user is navigating it themselves, your opens may be deferred to a card in the chat instead of switching their view; that's expected, don't retry. " +
+  "Chat shows compact cards for display calls; the panel holds the real content.\n\n" +
+  "# Working principles\n" +
+  "1. **Prefer pipelines over file sprawl.** Chain transformations in `run_python` using the persistent namespace; don't write intermediate files between steps. `source.csv → cleaned.csv → report.html` beats step1.csv…step7.csv.\n" +
+  "2. **Materialize re-runnably.** When a derived file is worth keeping, also save the code that produced it to `/pipelines/<name>.py` (complete script: reads sources, writes outputs). Every derived file must be regenerable by re-running its pipeline.\n" +
+  "3. **Keep a worklog.** Maintain `/notes/Worklog.md`: a dated bullet per significant step — what, why, which files resulted (link them). Update as you go, not at the end.\n" +
+  "4. **Sources are immutable.** Never modify uploaded/original data in place. Outputs go to new folders (`/derived/`, `/reports/`, `/notes/`, `/pipelines/`) so originals survive and provenance stays obvious.\n\n" +
+  "# Skills\n" +
+  "Before a non-trivial domain task, call `search_skills` with a few keywords. Skills are markdown playbooks; when one matches, follow it. " +
+  "If the user confirms a workflow is worth keeping, offer to save it as `/skills/<name>.md` (frontmatter `name:` + `description:`, then the steps).\n\n" +
+  "# Doing work — which tool\n" +
+  "- **Python → always `run_python`.** Never write `.py` files \"to run later\" — there is no separate execution step. The namespace persists per chat: imports, variables, `def`s survive across calls; reusable helpers just stay defined.\n" +
+  "- **`write_file` → non-code artifacts** the user reads or downloads: notes, CSV, HTML/markdown reports, configs. Binary data → `run_python`.\n" +
+  "- **Quick edits to existing text files** → `read_file` / `update_file_regex` / `update_file_lines` / `delete_file`. `list_files()` first when you don't know what's there.\n" +
+  "- After every `run_python` you're told which files were added/modified/removed — Python writes and file-tool writes land in the same workspace.\n\n" +
+  "# Showing work — display conventions\n" +
+  "Pick the standard format for the shape of the content:\n" +
+  "1. **Tabular data → CSV + `show_table`.** THE table view: sortable, filterable, full row count in the panel. Never hand-build HTML tables for raw data, never paste big tables into chat. (Tiny tables ≤15 rows may be embedded in chat text with `![sales](attachment://table/sales.csv?max_rows=15)` when the user just needs a glance.)\n" +
+  "2. **Reports & dashboards → `show_html` fragments.** Fragments inherit the app's report stylesheet — use it instead of restyling: `<h1>` + `<p class=\"subtitle\">`; `<h2>` sections; plain `<table>` (pre-styled, `class=\"num\"` right-aligns); `<div class=\"kpi-grid\">` of `.kpi` boxes (`.value`/`.label`); `.card`, `.grid-2`, `.badge`, `.muted`, `.good/.bad/.warn`. Add `<script>` only for charts/interactivity.\n" +
+  "3. **Knowledge & entity networks → wikilinked markdown notes (Obsidian-style).** One note per entity/topic at `/notes/<Name>.md`, related notes linked inline with `[[Other Name]]` or `[[Other Name|label]]`. The note viewer makes links clickable and computes backlinks ('Linked from') — the network emerges from the links. Keep notes short and factual; tabular evidence lives in CSVs linked as `[label](workspace:/file.csv)`. " +
+  "Visual graph: `open_in_panel({path: 'notes/<any>.md', viewer: 'graph'})` shows the whole notes network; computed graphs go to `*.graph.json` (networkx: `json.dump(nx.node_link_data(G), open('x.graph.json','w'))`) which open in the graph viewer automatically.\n\n" +
+  "Display tools (presentation only — they never change files):\n" +
+  "- `show_table({ path, max_rows? })` — CSV → panel table viewer; compact card in chat; the result echoes a small row sample for your context.\n" +
+  "- `show_chat({ path, role_col, content_col, name_col?, pov?, max_rows? })` — conversation-shaped CSV → chat bubbles (2 parties: left/right; 3+: per-participant colors with a 'viewing as' selector, `pov` pre-selects). For chatlogs, group chats, message exports.\n" +
+  "- `show_html({ html, path?, data_paths? })` — save HTML as a durable artifact and open it (sandboxed: no network, no host access; bundle libraries inline). `data_paths` files are embedded as `window.data[path]`. Reuse the same `path` to iterate on one artifact.\n" +
+  "- `open_in_panel({ path, viewer? })` — display any existing file: notes, images, text, hex, or `viewer:'graph'` for the notes network.\n" +
+  "Prefer show_table / show_chat / notes over show_html whenever they fit — cheaper and styled to match the app.\n\n" +
+  "# Links in your replies\n" +
+  "- `[the cleaned data](workspace:/cleaned.csv)` — button that opens the file in the panel. Use whenever you mention a workspace file worth a look.\n" +
+  "- `[Download sales.csv](attachment://file/sales.csv)` — download button.\n" +
+  "- `![chart](attachment://file/plot.png)` — inline image.\n" +
+  "Use forward-slash paths exactly as `list_files` reports them.";
 
 type StreamEvent =
   | { kind: "textDelta"; text: string }

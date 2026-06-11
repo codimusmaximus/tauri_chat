@@ -4,7 +4,12 @@ import {
   useLocalRuntime,
   useRemoteThreadListRuntime,
 } from "@assistant-ui/react";
-import { FolderIcon, Settings as SettingsIcon } from "lucide-react";
+import {
+  FolderIcon,
+  NotebookPenIcon,
+  Settings as SettingsIcon,
+  Share2Icon,
+} from "lucide-react";
 import "@fontsource-variable/geist";
 
 import { tauriChatAdapter } from "@/lib/chatAdapter";
@@ -30,6 +35,7 @@ import { OpenInPanelTool, OpenInPanelToolUI } from "@/tools/openInPanel";
 import { SearchSkillsTool, SearchSkillsToolUI } from "@/tools/skills";
 import { FILE_TOOLS } from "@/tools/files";
 import { FileBrowser } from "@/workspace/fileBrowser";
+import { userOpenInPanel } from "@/workspace/host";
 import { PanelToggleButton, WorkspacePanel } from "@/workspace/panel";
 import { usePanelState } from "@/workspace/state";
 import "./App.css";
@@ -90,14 +96,37 @@ function SidebarFiles() {
   const entry = panel.stack[panel.index];
   const [tick, setTick] = useState(0);
   useEffect(() => ws.subscribe(() => setTick((t) => t + 1)), []);
-  const count = useMemo(() => ws.listFiles().length, [tick]);
+  const files = useMemo(() => ws.listFiles(), [tick]);
+  const firstNote = files.find((f) => f.path.toLowerCase().endsWith(".md"));
+  const worklog = files.find((f) => f.path.toLowerCase() === "/notes/worklog.md");
 
   return (
     <div className="flex min-h-0 max-h-[45%] shrink-0 flex-col border-t">
       <div className="flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs font-medium text-muted-foreground">
         <FolderIcon className="size-3.5" />
         <span>Files</span>
-        {count > 0 && <span className="tabular-nums">({count})</span>}
+        {files.length > 0 && <span className="tabular-nums">({files.length})</span>}
+        <span className="flex-1" />
+        {worklog && (
+          <button
+            type="button"
+            title="Open worklog"
+            onClick={() => userOpenInPanel(worklog.path)}
+            className="rounded p-1 hover:bg-accent hover:text-foreground"
+          >
+            <NotebookPenIcon className="size-3.5" />
+          </button>
+        )}
+        {firstNote && (
+          <button
+            type="button"
+            title="Notes graph"
+            onClick={() => userOpenInPanel(firstNote.path, { viewerId: "graph" })}
+            className="rounded p-1 hover:bg-accent hover:text-foreground"
+          >
+            <Share2Icon className="size-3.5" />
+          </button>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         <FileBrowser activePath={entry?.path} />

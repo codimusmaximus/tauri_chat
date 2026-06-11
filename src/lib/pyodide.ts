@@ -76,6 +76,7 @@ export function getPyodide(): Promise<PyodideAPI> {
         "scikit-learn",
         "networkx",
         "sqlite3",
+        "pyyaml",
         "xlrd",
         "micropip",
       ]);

@@ -11,6 +11,7 @@ import type {
 import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { getThreadThinkingBudget } from "./thinking";
+import { getThreadModel } from "./models";
 import { loadSettings } from "./settings";
 import {
   extractSystem,
@@ -133,8 +134,8 @@ type TurnState = {
 };
 
 type TurnIO = {
-  apiKey: string;
-  apiBase: string;
+  // Model reference "provider/model-id"; "" lets the backend use the
+  // ai-playground.json default.
   model: string;
   system: string | undefined;
   conversation: RustMessage[];
@@ -203,8 +204,6 @@ async function* streamOneTurn(
   );
 
   const invokePromise = invoke<void>("chat_stream", {
-    apiKey: io.apiKey,
-    apiBase: io.apiBase ? io.apiBase : undefined,
     model: io.model,
     system: io.system,
     messages: io.conversation,
@@ -374,11 +373,9 @@ export const tauriChatAdapter: ChatModelAdapter = {
     context,
   }: ChatModelRunOptions): AsyncGenerator<ChatModelRunResult> {
     const settings = await loadSettings();
-    if (!settings.apiKey) {
-      throw new Error("Set your Anthropic API key in Settings first.");
-    }
     // Per-thread override > global setting. Returning null disables thinking.
     const thinkingBudget = getThreadThinkingBudget(settings.thinkingBudget);
+    const model = getThreadModel(settings.model);
 
     const conversation = toRustMessages(messages);
     const tools = toolsForAnthropic(context.tools);
@@ -416,9 +413,7 @@ export const tauriChatAdapter: ChatModelAdapter = {
       console.info("[chat] turn", turn + 1);
       const state = yield* streamOneTurn(
         {
-          apiKey: settings.apiKey,
-          apiBase: settings.apiBase,
-          model: settings.model,
+          model,
           system,
           conversation,
           tools,

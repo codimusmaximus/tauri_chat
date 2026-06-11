@@ -25,8 +25,7 @@ vi.mock("@tauri-apps/api/core", () => {
 
 vi.mock("../settings", () => ({
   loadSettings: vi.fn(async () => ({
-    apiKey: "test-key",
-    model: "claude-opus-4-7",
+    model: "litellm/test-model",
     systemPrompt: "",
     thinkingBudget: null,
   })),

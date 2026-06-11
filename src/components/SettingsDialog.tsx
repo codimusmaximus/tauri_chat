@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import {
   Dialog,
   DialogContent,
@@ -11,16 +10,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  DEFAULT_MODEL,
-  MODELS,
   THINKING_BUDGETS,
   loadSettings,
   saveSettings,
   type Settings,
 } from "@/lib/settings";
-
-type ModelOption = { id: string; label: string };
-const BUILTIN_MODELS: ModelOption[] = MODELS.map((m) => ({ id: m.id, label: m.label }));
+import {
+  availableModels,
+  getConfig,
+  type ConfigInfo,
+  type ModelOption,
+} from "@/lib/models";
 
 type Props = {
   open: boolean;
@@ -28,9 +28,7 @@ type Props = {
 };
 
 const EMPTY: Settings = {
-  apiKey: "",
-  apiBase: "",
-  model: DEFAULT_MODEL,
+  model: "",
   systemPrompt: "",
   thinkingBudget: null,
 };
@@ -39,12 +37,9 @@ export function SettingsDialog({ open, onClose }: Props) {
   const [settings, setSettings] = useState<Settings>(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
-  // When apiBase is set, we replace the hardcoded MODELS list with what the
-  // proxy advertises at /v1/models. `null` = not fetched / using builtins.
-  const [remoteModels, setRemoteModels] = useState<string[] | null>(null);
-  const [modelsState, setModelsState] = useState<
-    { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string }
-  >({ kind: "idle" });
+  const [config, setConfig] = useState<ConfigInfo | null>(null);
+  const [models, setModels] = useState<ModelOption[] | null>(null);
+  const [modelsError, setModelsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -55,49 +50,29 @@ export function SettingsDialog({ open, onClose }: Props) {
       setSettings(s);
       setLoaded(true);
     });
+    // Force-refresh so edits to ai-playground.json show up on reopen.
+    getConfig(true)
+      .then((c) => {
+        if (!cancelled) setConfig(c);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled)
+          setModelsError(err instanceof Error ? err.message : String(err));
+      });
+    availableModels(true)
+      .then((m) => {
+        if (cancelled) return;
+        setModels(m);
+        setModelsError(null);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled)
+          setModelsError(err instanceof Error ? err.message : String(err));
+      });
     return () => {
       cancelled = true;
     };
   }, [open]);
-
-  // Debounced fetch of /models when the user has both an API base URL and a
-  // key. Keeps the dropdown in sync as they paste/edit either field.
-  useEffect(() => {
-    const base = settings.apiBase.trim();
-    const key = settings.apiKey.trim();
-    if (!base || !key) {
-      setRemoteModels(null);
-      setModelsState({ kind: "idle" });
-      return;
-    }
-    let cancelled = false;
-    setModelsState({ kind: "loading" });
-    const t = setTimeout(() => {
-      invoke<string[]>("list_models", { apiBase: base, apiKey: key })
-        .then((ids) => {
-          if (cancelled) return;
-          setRemoteModels(ids);
-          setModelsState({ kind: "idle" });
-        })
-        .catch((err: unknown) => {
-          if (cancelled) return;
-          setRemoteModels(null);
-          setModelsState({
-            kind: "error",
-            message: err instanceof Error ? err.message : String(err),
-          });
-        });
-    }, 400);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [settings.apiBase, settings.apiKey]);
-
-  const modelOptions: ModelOption[] =
-    remoteModels && remoteModels.length > 0
-      ? remoteModels.map((id) => ({ id, label: id }))
-      : BUILTIN_MODELS;
 
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setSettings((s) => ({ ...s, [key]: value }));
@@ -112,71 +87,81 @@ export function SettingsDialog({ open, onClose }: Props) {
     }
   };
 
+  const configDefaultLabel = config?.defaultModel
+    ? `Config default (${config.defaultModel})`
+    : "Config default";
+
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>
-            Stored locally on this device via tauri-plugin-store. Requests go to api.anthropic.com by default, or to the API base URL below if set (e.g. a LiteLLM/vLLM Anthropic-format passthrough).
+            Providers, models and API keys are configured in <code>ai-playground.json</code>
+            {config?.path ? (
+              <>
+                {" "}
+                (loaded from <code>{config.path}</code>)
+              </>
+            ) : (
+              <> (none found — using .env defaults)</>
+            )}
+            . Edits to that file apply without restarting.
           </DialogDescription>
         </DialogHeader>
 
         <div className={cn("flex flex-col gap-4", !loaded && "opacity-50")}>
-          <Field label="Anthropic API key">
-            <input
-              type="password"
-              autoComplete="off"
-              placeholder="sk-ant-…"
-              value={settings.apiKey}
-              onChange={(e) => update("apiKey", e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </Field>
+          {config && (
+            <div className="rounded-md border px-3 py-2 text-xs text-muted-foreground">
+              {config.providers.length === 0 ? (
+                <>
+                  No providers configured. Create <code>ai-playground.json</code> with a{" "}
+                  <code>provider</code> block (see <code>ai-playground.json.example</code>), or set{" "}
+                  <code>LITELLM_API_BASE</code> / <code>LITELLM_API_KEY</code> in <code>.env</code>.
+                </>
+              ) : (
+                config.providers.map((p) => (
+                  <div key={p.id} className="flex items-center gap-2">
+                    <span className="font-medium text-foreground">{p.name}</span>
+                    <span>({p.api})</span>
+                    <span>
+                      {p.models.length > 0
+                        ? `${p.models.length} model${p.models.length === 1 ? "" : "s"}`
+                        : "models from endpoint"}
+                    </span>
+                    {!p.hasKey && <span className="text-destructive">no API key</span>}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
-          <Field label="API base URL (optional)">
-            <input
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="https://api.anthropic.com"
-              value={settings.apiBase}
-              onChange={(e) => update("apiBase", e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <span className="text-xs text-muted-foreground">
-              Leave empty for Anthropic. To use a local vLLM / LiteLLM proxy, paste its base URL (e.g. <code>https://llm-hub.example/v1</code>); the backend appends <code>/messages</code>. The API key field above is sent as the bearer/x-api-key for that endpoint.
-            </span>
-          </Field>
-
-          <Field label="Model">
+          <Field label="Default model">
             <select
               value={settings.model}
               onChange={(e) => update("model", e.target.value)}
               className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {/* Keep the currently saved value selectable even if the proxy
-                  doesn't advertise it (e.g. fetch failed, or model was renamed). */}
-              {!modelOptions.some((m) => m.id === settings.model) && settings.model && (
-                <option value={settings.model}>{settings.model} (saved)</option>
-              )}
-              {modelOptions.map((m) => (
+              <option value="">{configDefaultLabel}</option>
+              {/* Keep the currently saved value selectable even if the config
+                  doesn't list it (e.g. model was removed from the proxy). */}
+              {settings.model &&
+                models !== null &&
+                !models.some((m) => m.id === settings.model) && (
+                  <option value={settings.model}>{settings.model} (saved)</option>
+                )}
+              {(models ?? []).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
                 </option>
               ))}
             </select>
-            {modelsState.kind === "loading" && (
-              <span className="text-xs text-muted-foreground">Fetching models…</span>
+            {models === null && !modelsError && (
+              <span className="text-xs text-muted-foreground">Loading models…</span>
             )}
-            {modelsState.kind === "error" && (
+            {modelsError && (
               <span className="text-xs text-destructive">
-                Could not fetch models: {modelsState.message}
-              </span>
-            )}
-            {remoteModels !== null && modelsState.kind === "idle" && (
-              <span className="text-xs text-muted-foreground">
-                {remoteModels.length} model{remoteModels.length === 1 ? "" : "s"} from {settings.apiBase}
+                Could not load models: {modelsError}
               </span>
             )}
           </Field>
@@ -199,8 +184,8 @@ export function SettingsDialog({ open, onClose }: Props) {
               ))}
             </select>
             <span className="text-xs text-muted-foreground">
-              When on, the model reasons before answering. Each thread has its own toggle in the
-              composer that overrides this default.
+              Anthropic-protocol providers only. Each thread has its own toggle in the composer
+              that overrides this default.
             </span>
           </Field>
 

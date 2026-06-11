@@ -32,6 +32,15 @@ export function getCurrentThreadId(): string | null {
   return currentThreadId;
 }
 
+/** Subscribe to current-thread changes. Lets other per-thread stores
+ * (e.g. the model override in models.ts) re-render on thread switch. */
+export function subscribeCurrentThread(cb: () => void): () => void {
+  subscribers.add(cb);
+  return () => {
+    subscribers.delete(cb);
+  };
+}
+
 export function getThreadOverride(): Budget | undefined {
   if (!currentThreadId) return undefined;
   return overrides.get(currentThreadId);

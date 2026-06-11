@@ -42,3 +42,6 @@ coverage/
 src-tauri/target/
 src-tauri/gen/schemas/
 
+
+# Local model/provider config (may hold API keys)
+ai-playground.json

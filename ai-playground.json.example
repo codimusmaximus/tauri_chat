@@ -1,0 +1,25 @@
+{
+  "model": "litellm/default-model",
+  "provider": {
+    "litellm": {
+      "name": "LiteLLM",
+      "api": "openai",
+      "options": {
+        "baseURL": "https://llm-hub.example/v1",
+        "apiKey": "{env:LITELLM_API_KEY}"
+      },
+      "models": {}
+    },
+    "anthropic": {
+      "name": "Anthropic",
+      "api": "anthropic",
+      "options": {
+        "apiKey": "{env:ANTHROPIC_API_KEY}"
+      },
+      "models": {
+        "claude-sonnet-4-6": { "name": "Claude Sonnet 4.6" },
+        "claude-haiku-4-5-20251001": { "name": "Claude Haiku 4.5" }
+      }
+    }
+  }
+}

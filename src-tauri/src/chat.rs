@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tokio::sync::Notify;
 
+use crate::config;
+
 /// In-flight stream cancellation handles, keyed by a client-supplied stream id.
 /// Inserted at the top of `chat_stream`, removed when the stream exits.
 /// `chat_cancel` looks up by id and triggers the `Notify`, which wakes up the
@@ -15,12 +17,12 @@ pub struct CancelMap(Mutex<HashMap<String, Arc<Notify>>>);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChatError {
-    #[error("missing API key — set it in Settings")]
-    MissingKey,
+    #[error("config: {0}")]
+    Config(String),
     #[error("http: {0}")]
     Http(#[from] reqwest::Error),
-    #[error("anthropic: {0}")]
-    Anthropic(String),
+    #[error("api: {0}")]
+    Api(String),
 }
 
 impl serde::Serialize for ChatError {
@@ -151,8 +153,6 @@ enum BlockKind {
 
 #[tauri::command]
 pub async fn chat_stream(
-    api_key: String,
-    api_base: Option<String>,
     model: String,
     system: Option<String>,
     messages: Vec<ChatMessage>,
@@ -162,9 +162,13 @@ pub async fn chat_stream(
     on_event: Channel<StreamEvent>,
     cancel_map: tauri::State<'_, CancelMap>,
 ) -> Result<(), ChatError> {
-    if api_key.trim().is_empty() {
-        return Err(ChatError::MissingKey);
-    }
+    // Config is reloaded per request so ai-playground.json edits apply live.
+    let loaded = config::load().map_err(ChatError::Config)?;
+    let (_provider_id, provider, model_id) =
+        config::resolve_model(&loaded.config, &model).map_err(ChatError::Config)?;
+    let api = provider.api;
+    let base_url = provider.base_url();
+    let api_key = provider.api_key();
 
     // Register a cancellation handle for this stream. The frontend invokes
     // `chat_cancel(stream_id)` to signal abort; we honor it via tokio::select!.
@@ -177,45 +181,121 @@ pub async fn chat_stream(
 
     // Pulled into its own scope so we can always run the deregister step below
     // regardless of how we exit (success, http error, cancel).
-    let result = run_stream(
-        api_key,
-        api_base,
-        model,
-        system,
-        messages,
-        tools,
-        thinking_budget,
-        &on_event,
-        &cancel,
-    )
-    .await;
+    let result = match api {
+        config::ApiKind::Openai => {
+            // thinking_budget is an Anthropic concept; OpenAI-style endpoints
+            // surface reasoning on their own (parsed as `reasoning_content`).
+            crate::openai::run_stream(
+                &base_url, &api_key, &model_id, system, messages, tools, &on_event, &cancel,
+            )
+            .await
+        }
+        config::ApiKind::Anthropic => {
+            run_anthropic_stream(
+                &base_url,
+                &api_key,
+                &model_id,
+                system,
+                messages,
+                tools,
+                thinking_budget,
+                &on_event,
+                &cancel,
+            )
+            .await
+        }
+    };
 
     cancel_map.0.lock().unwrap().remove(&stream_id);
     result
 }
 
-/// List models advertised by an OpenAI-compatible endpoint (LiteLLM, vLLM, …).
-/// Returns the `id` field of each entry in the standard `{ "data": [...] }`
-/// response. Used by Settings to populate the model dropdown when the user
-/// configures a custom API base URL.
+// --- Config surface for the frontend ------------------------------------
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInfo {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderInfo {
+    pub id: String,
+    pub name: String,
+    pub api: String,
+    pub has_key: bool,
+    /// Models declared in the config. Empty = the frontend should ask the
+    /// endpoint via `list_provider_models`.
+    pub models: Vec<ModelInfo>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigInfo {
+    /// Path of the loaded ai-playground.json, or null when running off env defaults.
+    pub path: Option<String>,
+    pub default_model: Option<String>,
+    pub providers: Vec<ProviderInfo>,
+}
+
+/// Sanitized view of the config (no credentials) for pickers and Settings.
 #[tauri::command]
-pub async fn list_models(api_base: String, api_key: String) -> Result<Vec<String>, ChatError> {
-    let base = api_base.trim().trim_end_matches('/');
-    if base.is_empty() {
-        return Ok(vec![]);
-    }
-    let url = format!("{base}/models");
+pub fn get_config() -> Result<ConfigInfo, ChatError> {
+    let loaded = config::load().map_err(ChatError::Config)?;
+    let providers = loaded
+        .config
+        .provider
+        .iter()
+        .map(|(id, p)| ProviderInfo {
+            id: id.clone(),
+            name: p.display_name(id),
+            api: match p.api {
+                config::ApiKind::Openai => "openai".to_string(),
+                config::ApiKind::Anthropic => "anthropic".to_string(),
+            },
+            has_key: !p.api_key().is_empty(),
+            models: p
+                .models
+                .iter()
+                .map(|(mid, m)| ModelInfo {
+                    id: mid.clone(),
+                    name: m.name.clone().unwrap_or_else(|| mid.clone()),
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(ConfigInfo {
+        path: loaded.path.map(|p| p.display().to_string()),
+        default_model: loaded.config.model.clone(),
+        providers,
+    })
+}
+
+/// List models advertised by a configured provider's `GET {base}/models`
+/// (the standard OpenAI `{ "data": [{"id": …}] }` shape — LiteLLM, vLLM and
+/// Anthropic all serve it). Used for providers with no `models` in config.
+#[tauri::command]
+pub async fn list_provider_models(provider: String) -> Result<Vec<String>, ChatError> {
+    let loaded = config::load().map_err(ChatError::Config)?;
+    let Some(p) = loaded.config.provider.get(&provider) else {
+        return Err(ChatError::Config(format!("unknown provider \"{provider}\"")));
+    };
+    let api_key = p.api_key();
+    let url = format!("{}/models", p.base_url());
     let client = reqwest::Client::new();
-    let resp = client
-        .get(&url)
-        .header("authorization", format!("Bearer {api_key}"))
-        .header("x-api-key", &api_key)
-        .send()
-        .await?;
+    let mut builder = client.get(&url);
+    if !api_key.is_empty() {
+        builder = builder
+            .header("authorization", format!("Bearer {api_key}"))
+            .header("x-api-key", &api_key);
+    }
+    let resp = builder.send().await?;
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(ChatError::Anthropic(format!("{status}: {body}")));
+        return Err(ChatError::Api(format!("{status}: {body}")));
     }
     let v: serde_json::Value = resp.json().await?;
     let ids: Vec<String> = v
@@ -237,10 +317,11 @@ pub fn chat_cancel(stream_id: String, cancel_map: tauri::State<'_, CancelMap>) {
     }
 }
 
-async fn run_stream(
-    api_key: String,
-    api_base: Option<String>,
-    model: String,
+#[allow(clippy::too_many_arguments)]
+async fn run_anthropic_stream(
+    base_url: &str,
+    api_key: &str,
+    model: &str,
     system: Option<String>,
     messages: Vec<ChatMessage>,
     tools: Option<Vec<ToolDef>>,
@@ -269,7 +350,7 @@ async fn run_stream(
     };
 
     let req = AnthropicRequest {
-        model: &model,
+        model,
         max_tokens,
         stream: true,
         system: system.as_deref(),
@@ -280,25 +361,25 @@ async fn run_stream(
 
     let client = reqwest::Client::new();
 
-    // Build the messages endpoint. If the user configured an api_base (e.g. a
-    // LiteLLM proxy's Anthropic-format passthrough at `https://host/v1`) we
-    // append `/messages` to it; otherwise default to the public Anthropic API.
-    let url = match api_base.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(base) => format!("{}/messages", base.trim_end_matches('/')),
-        None => "https://api.anthropic.com/v1/messages".to_string(),
-    };
+    // base_url comes from the provider config (default api.anthropic.com/v1;
+    // a LiteLLM Anthropic-format passthrough also works here).
+    let url = format!("{}/messages", base_url.trim_end_matches('/'));
 
     // Race the request itself against cancel: if the user clicks Stop before
     // the response headers come back, we still want to abort.
+    let mut builder = client
+        .post(&url)
+        .header("anthropic-version", "2023-06-01")
+        .header("content-type", "application/json")
+        .json(&req);
+    if !api_key.is_empty() {
+        builder = builder
+            .header("x-api-key", api_key)
+            .header("authorization", format!("Bearer {api_key}"));
+    }
+
     let resp = tokio::select! {
-        r = client
-            .post(&url)
-            .header("x-api-key", &api_key)
-            .header("authorization", format!("Bearer {api_key}"))
-            .header("anthropic-version", "2023-06-01")
-            .header("content-type", "application/json")
-            .json(&req)
-            .send() => r?,
+        r = builder.send() => r?,
         _ = cancel.notified() => {
             let _ = on_event.send(StreamEvent::Done { stop_reason: Some("cancelled".into()) });
             return Ok(());
@@ -308,7 +389,7 @@ async fn run_stream(
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(ChatError::Anthropic(format!("{status}: {body}")));
+        return Err(ChatError::Api(format!("{status}: {body}")));
     }
 
     let mut stream = resp.bytes_stream();

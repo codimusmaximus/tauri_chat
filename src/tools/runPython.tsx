@@ -39,7 +39,7 @@ const PARAMETERS = {
   additionalProperties: false,
 } as const;
 
-const DESCRIPTION = `Execute Python in a sandboxed Pyodide (browser WebAssembly) runtime. The interpreter keeps a persistent per-thread namespace, so variables/imports/defs survive across calls — don't re-import or re-load data you've already set up. Preinstalled: numpy, pandas, matplotlib (Agg backend, plt.show() not needed), scipy, scikit-learn, networkx. Output: anything printed to stdout/stderr, a list of base64 PNG figures, and a namespace summary listing variables added/changed/removed by this call.`;
+const DESCRIPTION = `Execute Python in a sandboxed Pyodide (browser WebAssembly) runtime. The interpreter keeps a persistent per-thread namespace, so variables/imports/defs survive across calls — don't re-import or re-load data you've already set up. Preinstalled: numpy, pandas, matplotlib (Agg backend, plt.show() not needed), scipy, scikit-learn, networkx, openpyxl, xlsxwriter, xlrd (pd.read_excel / df.to_excel work). Output: anything printed to stdout/stderr, a list of base64 PNG figures, and a namespace summary listing variables added/changed/removed by this call.`;
 
 export const RunPythonTool = makeAssistantTool<Args, PythonRunResult>({
   type: "frontend",

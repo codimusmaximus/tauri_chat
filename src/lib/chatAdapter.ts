@@ -35,7 +35,7 @@ const NAMESPACE_INSTRUCTIONS =
   "Do NOT re-import pandas or re-load the same CSV on each call — once `df = pd.read_csv('sales.csv')` has run, just refer to `df` next time. " +
   "Each tool result includes a `namespace` summary listing variables that were `added`, `changed`, or `removed` by that call (with type, and shape/columns/len when relevant). " +
   "Use it as your authoritative view of what's currently defined — there is no separate inspect tool. " +
-  "Preinstalled packages: numpy, pandas, matplotlib (Agg backend), scipy, scikit-learn (`sklearn`), networkx (`nx`). " +
+  "Preinstalled packages: numpy, pandas, matplotlib (Agg backend), scipy, scikit-learn (`sklearn`), networkx (`nx`), openpyxl, xlsxwriter, xlrd — so `pd.read_excel('report.xlsx')` and `df.to_excel('out.xlsx')` work out of the box (multi-sheet via `pd.ExcelFile` / `pd.ExcelWriter`). " +
   "Standard library: `sqlite3` is available (CPython stdlib). To persist a SQLite database across calls (and across sessions), connect to a file in the workspace, e.g. `sqlite3.connect('data.db')` — the cwd is the workspace root, so the .db file shows up alongside your other files and is saved to disk for this chat. " +
   "If you need a clean slate, just `del` the variables you no longer want, or open a new chat thread (each thread has its own isolated namespace).";
 

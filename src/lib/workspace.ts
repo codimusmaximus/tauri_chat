@@ -153,6 +153,10 @@ const TEXT_EXT_BY_MIME: Record<string, string> = {
   ".gif": "image/gif",
   ".webp": "image/webp",
   ".pdf": "application/pdf",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".xls": "application/vnd.ms-excel",
+  ".db": "application/vnd.sqlite3",
+  ".sqlite": "application/vnd.sqlite3",
 };
 
 export function inferMime(path: string): string {

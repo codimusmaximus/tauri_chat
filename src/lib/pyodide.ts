@@ -66,7 +66,8 @@ export function getPyodide(): Promise<PyodideAPI> {
       });
       // sqlite3 ships as a loadable Pyodide package (C extension), not in
       // the base CPython stdlib that's auto-available — has to be requested
-      // explicitly here.
+      // explicitly here. Same for xlrd (legacy .xls reader). micropip is
+      // needed below for packages not in the Pyodide distribution.
       await pyodide.loadPackage([
         "numpy",
         "pandas",
@@ -75,8 +76,19 @@ export function getPyodide(): Promise<PyodideAPI> {
         "scikit-learn",
         "networkx",
         "sqlite3",
+        "xlrd",
+        "micropip",
       ]);
+      setStatus({
+        state: "loading",
+        stage: "installing Excel packages (openpyxl, xlsxwriter)…",
+      });
+      // openpyxl / XlsxWriter aren't in the Pyodide distribution but are
+      // pure-Python wheels, so micropip can pull them from PyPI. They give
+      // pandas read_excel/to_excel engines for .xlsx (xlrd covers .xls).
       await pyodide.runPythonAsync(`
+import micropip
+await micropip.install(["openpyxl", "xlsxwriter"])
 import matplotlib
 matplotlib.use("Agg")
 `);

@@ -2,6 +2,8 @@
 
 Tauri desktop app for chatting with Claude, with persisted threads, text/code file attachments, and a Pyodide-backed `run_python` tool that the model can call to analyse uploaded data and produce matplotlib plots.
 
+> Planned next: the workspace/artifact side panel — see [WORKSPACE_PANEL.md](WORKSPACE_PANEL.md) for the design (viewers, dual user/LLM display control, extension architecture).
+
 ## Stack
 
 - **Frontend** — React 19 + Vite 7 + Tailwind 4 + assistant-ui (`@assistant-ui/react` 0.14, scaffolded via `npx assistant-ui init` / `add thread thread-list`)

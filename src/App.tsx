@@ -28,9 +28,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { RunPythonTool, RunPythonToolUI } from "@/tools/runPython";
-import { ShowTableTool, ShowTableToolUI } from "@/tools/showTable";
-import { ShowChatTool, ShowChatToolUI } from "@/tools/showChat";
-import { ShowHtmlTool, ShowHtmlToolUI } from "@/tools/showHtml";
 import { OpenInPanelTool, OpenInPanelToolUI } from "@/tools/openInPanel";
 import { AgentTools } from "@/components/AgentTools";
 import { RunAgentTool, RunAgentToolUI } from "@/tools/runAgent";
@@ -148,12 +145,6 @@ function ProjectScope() {
     <AssistantRuntimeProvider runtime={runtime}>
       <RunPythonTool />
       <RunPythonToolUI />
-      <ShowTableTool />
-      <ShowTableToolUI />
-      <ShowChatTool />
-      <ShowChatToolUI />
-      <ShowHtmlTool />
-      <ShowHtmlToolUI />
       <OpenInPanelTool />
       <OpenInPanelToolUI />
       <SearchSkillsTool />

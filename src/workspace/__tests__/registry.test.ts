@@ -14,10 +14,14 @@ const file = (path: string, mimeType: string, isText = true): FileMeta => ({
 });
 
 describe("viewer bidding", () => {
-  it("table viewer wins CSV, file viewer remains a candidate", () => {
+  it("table viewer wins CSV; chat and file viewer remain candidates", () => {
     const csv = file("/sales.csv", "text/csv");
     expect(pickViewer(csv)?.id).toBe("table");
-    expect(candidateViewers(csv).map((v) => v.id)).toEqual(["table", "file"]);
+    expect(candidateViewers(csv).map((v) => v.id)).toEqual([
+      "table",
+      "chat",
+      "file",
+    ]);
   });
 
   it("html viewer wins .html", () => {

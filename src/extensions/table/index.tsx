@@ -210,11 +210,28 @@ export function Grid({
 
 const TABLE_MIME = new Set(["text/csv", "text/tab-separated-values"]);
 
+// Rows echoed back to the model when it opens a table — context, not
+// presentation; the panel renders the full file.
+const SAMPLE_ROWS = 20;
+
 export const tableViewer: ViewerPlugin = {
   id: "table",
   displayName: "Table",
   match: (file: FileMeta) => (TABLE_MIME.has(file.mimeType) ? 100 : null),
   component: TableViewer,
+  modelHint:
+    "CSV/TSV as a sortable, filterable table — full row count, no truncation for the user. " +
+    "THE way to show tabular data; never hand-build HTML tables. " +
+    "Opening one echoes the header plus a small row sample back to you.",
+  sample: (path, host) => {
+    const all = parseCsv(host.files.readText(path), Number.MAX_SAFE_INTEGER);
+    return {
+      header: all.header,
+      rows: all.rows.slice(0, SAMPLE_ROWS),
+      total_rows: all.rows.length,
+      truncated: all.rows.length > SAMPLE_ROWS,
+    };
+  },
 };
 
 export const tableExtension = {

@@ -5,7 +5,8 @@
 import { EXTENSIONS } from "@/extensions";
 import type { FileMeta, ViewerPlugin } from "./types";
 
-function allViewers(): ViewerPlugin[] {
+/** Every registered viewer, in manifest order (drives the open_in_panel tool schema). */
+export function allViewers(): ViewerPlugin[] {
   return EXTENSIONS.flatMap((e) => e.viewers ?? []);
 }
 

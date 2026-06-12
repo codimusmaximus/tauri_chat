@@ -191,6 +191,8 @@ export const markdownViewer: ViewerPlugin = {
   displayName: "Note",
   match: (file: FileMeta) => (file.mimeType === "text/markdown" ? 100 : null),
   component: MarkdownViewer,
+  modelHint:
+    "rendered markdown note with clickable [[wikilinks]] and computed backlinks ('Linked from').",
 };
 
 export const markdownExtension = {

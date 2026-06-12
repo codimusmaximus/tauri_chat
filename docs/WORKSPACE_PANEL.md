@@ -64,7 +64,7 @@ through pluggable **viewers**. The three launch modes:
 |---|---|---|
 | Display file | file viewer | text/code (highlighted), JSON (tree), images, SVG; **hex fallback for any binary**, with per-file SHA-256 in the header |
 | Display excel/table | table viewer | `.csv` `.tsv`, `.xlsx` (sheet tabs), `.db` `.sqlite` (table list); virtualized rows, sort, filter, search, column stats |
-| Custom HTML | html viewer | any `.html`, rendered in the same hardened sandbox `show_html` uses (`allow-scripts`, no same-origin, no network) |
+| Custom HTML | html viewer | any `.html`, rendered in the hardened sandbox (`allow-scripts`, no same-origin, no network) |
 
 Because artifacts are files, they persist with the project (existing
 `workspaceDisk.ts` mirroring), are save-as-able, can be iterated on by the
@@ -111,9 +111,7 @@ persistence in one place.
 
 | Trigger | Source | Behaviour |
 |---|---|---|
-| LLM calls `show_table('cases.csv')` | llm | table viewer opens on the file; compact card appended to chat |
-| LLM calls `show_html(...)` | llm | HTML written to a workspace path (durable artifact), html viewer opens it; card in chat |
-| LLM calls `open_in_panel(path, opts)` | llm | explicit open with viewer/options |
+| LLM calls `open_in_panel(path, {viewer?, options?})` | llm | the single display tool: best-bid viewer (or explicit override) opens the file; compact card appended to chat; viewers may echo a content sample to the model |
 | User clicks a chat card | user | reopens that artifact with the card's saved viewer + options |
 | User clicks a `workspace:` link in chat markdown | user | panel opens the linked file |
 | User clicks a link inside an HTML doc/artifact | user | sandbox bridge → host validates → panel opens (see below) |
@@ -162,7 +160,7 @@ independently.
 ```mermaid
 flowchart LR
   subgraph Drivers
-    T1[LLM: show_table / show_html / open_in_panel]
+    T1[LLM: open_in_panel]
     U1[user: chat card click]
     U2[user: workspace: link in markdown]
     U3[user: link inside HTML artifact<br/>postMessage bridge]
@@ -264,9 +262,11 @@ What the contract buys:
    the user's next message. Panel → chat, not just chat → panel.
 2. **Security stays centralized.** Anything rendering model-authored content
    must go through `host.sandbox` — one iframe-hardening implementation to
-   audit (it already exists in `showHtml.tsx`; it moves into the host).
-3. **Tools and viewers ship together.** `show_graph` and the graph viewer
-   live in one folder, versioned together, sharing one file-format definition.
+   audit (`src/workspace/sandbox.tsx`).
+3. **Viewers carry their own model docs.** A viewer's `modelHint` is
+   assembled into the `open_in_panel` tool description and its `sample` hook
+   echoes content to the model — adding a viewer extends the tool surface
+   with no tool changes.
 
 ### Rules that keep it clean
 
@@ -290,11 +290,8 @@ What the contract buys:
 
 | Tool | Change |
 |---|---|
-| `show_table(path, ...)` | kept; renders a compact card in chat and opens the panel (was: full inline table capped at 200 rows) |
-| `show_html(html, ...)` | kept; writes the HTML to a workspace path so it's a durable artifact, then opens it |
-| `open_in_panel(path, {viewerId?, options?})` | **new**; explicit open for anything else (`{sheet: "Q3"}`, `{table: "msgs"}`, `{mode: "hex"}`) |
-| `show_chat(...)` | unchanged for now; candidate for a panel viewer mode later |
-| `workspace:` links in replies | new ability documented in the system prompt: the model can link any workspace file in its prose |
+| `open_in_panel(path, {viewer?, options?})` | **the single display tool**. Viewer ids, usage notes (`modelHint`) and content samples (`sample`) come from the extension registry. Absorbed `show_table` (table viewer + sample echo), `show_chat` (chat viewer with `{role_col, content_col, …}` options), and `show_html` (write the file with `write_file`; the html viewer injects `window.data` from a `<meta name="workspace-data">` tag at render time) |
+| `workspace:` links in replies | documented in the system prompt: the model can link any workspace file in its prose |
 
 ## Use cases revisited
 
@@ -325,7 +322,7 @@ What the contract buys:
    through `panel.open`.
 2. **xlsx sheets + sqlite tables** in the table viewer; `open_in_panel` tool;
    the iframe link bridge.
-3. **Artifact polish:** show_html → durable files + versioning, *Ask about
+3. **Artifact polish:** durable HTML artifact files + versioning, *Ask about
    selection*, provenance metadata, SQL box.
 4. ✅ **First true plugin: network graph** (`src/extensions/graph/`) —
    shipped dependency-free (own force layout, SVG render) instead of

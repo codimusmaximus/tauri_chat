@@ -23,7 +23,7 @@ Two layers of testing:
 | A1 | Add `sales.csv` via the workspace popover's Files picker | File lands in the project workspace and auto-opens in the table viewer; 603 rows scroll smoothly (virtualized, not capped at 200) | 1 |
 | A2 | Sort by `total_nok` descending | The 100×-broken total (order 10334) tops the list; sorting is client-side, no model round-trip | 1 |
 | A3 | Filter `region` column | Both `North` and `north` visible as distinct values — the casing wart is discoverable in the viewer | 1 |
-| A4 | Ask the model to clean the data | Model uses `run_python` (dedup, casing fix, drop broken total), writes `cleaned.csv`, calls `show_table` → compact card in chat, panel switches to `cleaned.csv` | 1 |
+| A4 | Ask the model to clean the data | Model uses `run_python` (dedup, casing fix, drop broken total), writes `cleaned.csv`, calls `open_in_panel` (table viewer) → compact card in chat, panel switches to `cleaned.csv` | 1 |
 | A5 | Click the earlier `sales.csv` card while the run is over | Panel shows `sales.csv` again; ▶ forward returns to `cleaned.csv` (history works) | 1 |
 | A6 | Drop `sales.xlsx` | Table viewer shows sheet tabs Orders / Products / Targets; switching tabs re-renders without reload | 2 |
 | A7 | Model reads `sales.xlsx` with `pd.read_excel(..., sheet_name="Targets")` | Works in `run_python` (openpyxl present); model can join targets vs. actuals | runnable now |
@@ -37,10 +37,10 @@ Two layers of testing:
 | F1 | Drop all four files | Workspace lists them; `unknown.bin` opens in the file viewer's hex mode with size + SHA-256 in the header | 1 |
 | F2 | Click `contacts.json` in the file list | JSON tree view (file viewer), not raw text | 1 |
 | F3 | Open `msgstore.db` from the file list | Table viewer shows table list (contacts, chats, chat_members, messages); browsing `messages` shows the `deleted` column | 2 |
-| F4 | Ask "show me the deleted messages" | Model queries via `run_python` + sqlite3, exports CSV, `show_chat`/`show_table` renders the 3 deleted rows (the boat-sale negotiation + group attachment) | runnable now (inline), panel in 2 |
-| F5 | Ask "render chat 2 as a conversation" | Model exports chat 2 to CSV → `show_chat` left/right bubbles; multi-party group chat (chat 1) gets per-participant colors and POV switching | runnable now (inline) |
+| F4 | Ask "show me the deleted messages" | Model queries via `run_python` + sqlite3, exports CSV, `open_in_panel` (chat or table viewer) renders the 3 deleted rows (the boat-sale negotiation + group attachment) | runnable now (inline), panel in 2 |
+| F5 | Ask "render chat 2 as a conversation" | Model exports chat 2 to CSV → `open_in_panel` with `viewer:'chat'` left/right bubbles; multi-party group chat (chat 1) gets per-participant colors and POV switching | runnable now (inline) |
 | F6 | Cross-reference `call_log.csv` against `contacts.json` | Model joins in `run_python`; flags the contact (`Verksted Brygga`) absent from the DB | runnable now |
-| F7 | User navigates to hex view of `unknown.bin` mid-run | Model's subsequent `show_table` does NOT steal focus; its card appears in chat; the panel stays on the hex view ("user has the wheel" rule) | 1 |
+| F7 | User navigates to hex view of `unknown.bin` mid-run | Model's subsequent `open_in_panel` does NOT steal focus; its card appears in chat; the panel stays on the hex view ("user has the wheel" rule) | 1 |
 | F8 | Reopen the chat next day | Panel restores its last view; all files still present (project workspace on disk + per-chat panel state in panel.json) | 1 |
 
 ## D — Database insight (`fixtures/database/`)

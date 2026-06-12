@@ -1,141 +1,106 @@
-import { useMemo, useState } from "react";
-import {
-  makeAssistantTool,
-  makeAssistantToolUI,
-} from "@assistant-ui/react";
-import { Eye, MessagesSquare, Search } from "lucide-react";
+// Chat viewer: renders a conversation-shaped CSV as chat bubbles. Handles
+// two-party chats (left/right) and multi-party group chats (one color per
+// participant, selectable point-of-view). Column mapping comes from panel
+// options (the model passes them via open_in_panel) with a header-name
+// heuristic as fallback so "open as… Chat" works on bare CSVs too.
+
+import { useEffect, useMemo, useState } from "react";
+import { Eye, Search } from "lucide-react";
 
 import { parseCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
-import * as ws from "@/lib/workspace";
+import type { FileMeta, ViewerPlugin, ViewerProps } from "@/workspace/types";
 
-type Args = {
-  path: string;
-  role_col: string;
-  content_col: string;
-  name_col?: string;
-  pov?: string;
-  max_rows?: number;
-};
+const CHAT_MIME = new Set(["text/csv", "text/tab-separated-values"]);
+const DEFAULT_MAX_ROWS = 500;
+
 type ChatMsg = {
   role: string;
   content: string;
   name?: string;
 };
-type Result = {
-  path: string;
-  messages: ChatMsg[];
-  truncated: boolean;
-  pov?: string;
-};
 
-const PARAMETERS = {
-  type: "object",
-  properties: {
-    path: {
-      type: "string",
-      description: "Workspace path to a CSV file, e.g. 'conversation.csv'.",
-    },
-    role_col: {
-      type: "string",
-      description:
-        "Header name of the column that identifies the speaker, e.g. 'role' or 'sender'. With exactly two distinct values this drives the left/right split. With more than two, every participant gets their own bubble color and the viewer can pick whose perspective to read from.",
-    },
-    content_col: {
-      type: "string",
-      description: "Header name of the column containing the message text.",
-    },
-    name_col: {
-      type: "string",
-      description:
-        "Optional header for a display-name column (e.g. usernames). When present, participant identity is keyed by name rather than role, so multiple people sharing a role each get their own color.",
-    },
-    pov: {
-      type: "string",
-      description:
-        "Initial perspective: the name (or role, if name_col is omitted) whose messages should be shown on the right as 'you'. Only meaningful with 3+ participants; the viewer can change it interactively. Omit for two-party chats — left/right then follows row order.",
-    },
-    max_rows: {
-      type: "integer",
-      description: "Maximum number of messages to render. Defaults to 500.",
-    },
-  },
-  required: ["path", "role_col", "content_col"],
-  additionalProperties: false,
-} as const;
+// Common header names, tried in order, for when no explicit columns arrive.
+const ROLE_HEADERS = ["role", "sender", "from", "speaker", "author", "participant"];
+const CONTENT_HEADERS = ["content", "message", "text", "body", "msg"];
+const NAME_HEADERS = ["name", "username", "display_name", "sender_name"];
 
-export const ShowChatTool = makeAssistantTool<Args, Result>({
-  type: "frontend",
-  toolName: "show_chat",
-  description:
-    "Render a CSV of conversation rows as chat bubbles. Handles two-party chats (left/right by role) and multi-party group chats (one color per participant, selectable point-of-view). " +
-    "Use this for chatlogs, support tickets, group-messaging exports, or any conversation-shaped dataset. For arbitrary tabular data use show_table instead.",
-  parameters: PARAMETERS as never,
-  execute: async ({
-    path,
-    role_col,
-    content_col,
-    name_col,
-    pov,
-    max_rows,
-  }) => {
-    const limit =
-      typeof max_rows === "number" && max_rows > 0 ? max_rows : 500;
-    const text = ws.readFile(path);
-    const parsed = parseCsv(text, limit);
-    const idx = (name: string) => parsed.header.indexOf(name);
-    const roleIdx = idx(role_col);
-    const contentIdx = idx(content_col);
-    const nameIdx = name_col ? idx(name_col) : -1;
-    if (roleIdx < 0 || contentIdx < 0) {
-      throw new Error(
-        `show_chat: missing required columns. Header has ${JSON.stringify(parsed.header)}; need role_col='${role_col}' and content_col='${content_col}'.`,
-      );
+function findHeader(header: string[], candidates: string[]): number {
+  const lower = header.map((h) => h.trim().toLowerCase());
+  for (const c of candidates) {
+    const i = lower.indexOf(c);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+function str(v: unknown): string | undefined {
+  return typeof v === "string" && v.length > 0 ? v : undefined;
+}
+
+function ChatViewer({ path, options, host }: ViewerProps) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => host.files.subscribe(() => setTick((t) => t + 1)), [host]);
+
+  const maxRows =
+    typeof options.max_rows === "number" && options.max_rows > 0
+      ? options.max_rows
+      : DEFAULT_MAX_ROWS;
+
+  const parsed = useMemo(() => {
+    if (!host.files.exists(path)) return null;
+    try {
+      return parseCsv(host.files.readText(path), maxRows);
+    } catch {
+      return null;
     }
-    const messages: ChatMsg[] = parsed.rows.map((r) => ({
-      role: r[roleIdx] ?? "",
-      content: r[contentIdx] ?? "",
-      name: nameIdx >= 0 ? r[nameIdx] : undefined,
-    }));
-    return {
-      path: ws.normalizePath(path),
-      messages,
-      truncated: parsed.truncated,
-      pov: pov && pov.length > 0 ? pov : undefined,
-    };
-  },
-});
+  }, [host, path, maxRows, tick]);
 
-export const ShowChatToolUI = makeAssistantToolUI<Args, Result>({
-  toolName: "show_chat",
-  render: ({ args, result, isError, status }) => {
-    const path = args?.path ?? "";
-    const running = status.type === "running";
-
+  if (!parsed) {
     return (
-      <div className="my-2 rounded-lg border bg-card text-card-foreground">
-        <div className="flex items-center gap-2 border-b px-3 py-2 text-xs font-medium">
-          <MessagesSquare className="size-3.5 text-muted-foreground" />
-          <span>show_chat</span>
-          {path && (
-            <span className="font-mono text-muted-foreground">{path}</span>
-          )}
-          {running && (
-            <span className="ml-auto text-[10px] uppercase tracking-wide text-amber-500">
-              loading
-            </span>
-          )}
-        </div>
-        {isError && (
-          <pre className="bg-destructive/10 px-3 py-2 text-xs whitespace-pre-wrap text-destructive">
-            {typeof result === "string" ? result : JSON.stringify(result)}
-          </pre>
-        )}
-        {!isError && result && <ChatPreview result={result} />}
+      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+        <span>
+          Cannot read <code>{path}</code> as a CSV conversation.
+        </span>
       </div>
     );
-  },
-});
+  }
+
+  const idx = (name: string | undefined, fallback: string[]): number =>
+    name ? parsed.header.indexOf(name) : findHeader(parsed.header, fallback);
+  const roleIdx = idx(str(options.role_col), ROLE_HEADERS);
+  const contentIdx = idx(str(options.content_col), CONTENT_HEADERS);
+  const nameIdx = str(options.name_col)
+    ? parsed.header.indexOf(str(options.name_col)!)
+    : findHeader(parsed.header, NAME_HEADERS);
+
+  if (roleIdx < 0 || contentIdx < 0) {
+    return (
+      <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
+        <span>
+          Can't tell which columns are the speaker and the message. Header:{" "}
+          <code>{parsed.header.join(", ")}</code>. Open via{" "}
+          <code>open_in_panel</code> with{" "}
+          <code>{"options: { role_col, content_col }"}</code>.
+        </span>
+      </div>
+    );
+  }
+
+  const messages: ChatMsg[] = parsed.rows.map((r) => ({
+    role: r[roleIdx] ?? "",
+    content: r[contentIdx] ?? "",
+    name: nameIdx >= 0 ? r[nameIdx] : undefined,
+  }));
+
+  return (
+    <ChatTranscript
+      messages={messages}
+      truncated={parsed.truncated}
+      initialPov={str(options.pov)}
+    />
+  );
+}
 
 // Per-participant tint for the "other side" of the chat. Keep the list
 // short and high-contrast — most real conversations involve a handful of
@@ -153,24 +118,31 @@ function identityOf(m: ChatMsg): string {
   return m.name && m.name.length > 0 ? m.name : m.role;
 }
 
-function ChatPreview({ result }: { result: Result }) {
+function ChatTranscript({
+  messages,
+  truncated,
+  initialPov,
+}: {
+  messages: ChatMsg[];
+  truncated: boolean;
+  initialPov?: string;
+}) {
   const participants = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const m of result.messages) {
+    for (const m of messages) {
       const id = identityOf(m);
       counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([id]) => id);
-  }, [result.messages]);
+  }, [messages]);
 
-  // Default POV: model-supplied pov if it matches; otherwise null. With
-  // exactly two participants, null falls back to "first-seen on the left"
-  // (preserves the original two-party behavior).
-  const initialPov =
-    result.pov && participants.includes(result.pov) ? result.pov : null;
-  const [pov, setPov] = useState<string | null>(initialPov);
+  // Default POV: supplied pov if it matches; otherwise null. With exactly
+  // two participants, null falls back to "first-seen on the left".
+  const [pov, setPov] = useState<string | null>(
+    initialPov && participants.includes(initialPov) ? initialPov : null,
+  );
 
   const colorByParticipant = useMemo(() => {
     const map = new Map<string, string>();
@@ -186,24 +158,24 @@ function ChatPreview({ result }: { result: Result }) {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return result.messages;
-    return result.messages.filter(
+    if (!q) return messages;
+    return messages.filter(
       (m) =>
         m.content.toLowerCase().includes(q) ||
         m.role.toLowerCase().includes(q) ||
         (m.name?.toLowerCase().includes(q) ?? false),
     );
-  }, [result.messages, query]);
-  const hidden = result.messages.length - filtered.length;
+  }, [messages, query]);
+  const hidden = messages.length - filtered.length;
 
   // Two-party fallback: when no POV is selected and there are exactly two
-  // participants, mirror the legacy first-seen-left / other-right split so
-  // imported user/assistant transcripts still read like a chat.
+  // participants, first-seen goes left / other right so imported
+  // user/assistant transcripts still read like a chat.
   const twoPartyLeft = participants.length === 2 ? participants[0] : null;
 
   return (
-    <div className="flex flex-col">
-      <div className="flex flex-col gap-1.5 border-b bg-muted/30 px-2 py-1.5">
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/30 px-2 py-1.5">
         <div className="flex items-center gap-2">
           <Search className="size-3.5 text-muted-foreground" />
           <input
@@ -213,7 +185,7 @@ function ChatPreview({ result }: { result: Result }) {
             className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
           />
           <span className="shrink-0 text-[10px] text-muted-foreground">
-            {filtered.length} / {result.messages.length}
+            {filtered.length} / {messages.length}
           </span>
         </div>
         {participants.length > 2 && (
@@ -238,7 +210,7 @@ function ChatPreview({ result }: { result: Result }) {
           </div>
         )}
       </div>
-      <div className="flex max-h-[560px] flex-col gap-2 overflow-y-auto px-3 py-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3">
         {filtered.map((m, i) => {
           const id = identityOf(m);
           let isRight: boolean;
@@ -275,18 +247,16 @@ function ChatPreview({ result }: { result: Result }) {
           );
         })}
       </div>
-      {(result.truncated || hidden > 0) && (
-        <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+      {(truncated || hidden > 0) && (
+        <div className="shrink-0 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
           {hidden > 0 && (
             <span>
               filtered out {hidden} message{hidden === 1 ? "" : "s"}
             </span>
           )}
-          {hidden > 0 && result.truncated && <span> · </span>}
-          {result.truncated && (
-            <span>
-              showing first {result.messages.length} messages (truncated)
-            </span>
+          {hidden > 0 && truncated && <span> · </span>}
+          {truncated && (
+            <span>showing first {messages.length} messages (truncated)</span>
           )}
         </div>
       )}
@@ -348,3 +318,22 @@ function highlight(text: string, query: string) {
   }
   return <>{out}</>;
 }
+
+export const chatViewer: ViewerPlugin = {
+  id: "chat",
+  displayName: "Chat",
+  // Below table's 100: any CSV *can* render as chat, but table is the
+  // default; the model (or the user via "open as…") opts in.
+  match: (file: FileMeta) => (CHAT_MIME.has(file.mimeType) ? 60 : null),
+  component: ChatViewer,
+  modelHint:
+    "conversation-shaped CSV as chat bubbles — chatlogs, support tickets, message exports. " +
+    "Options: { role_col, content_col, name_col?, pov?, max_rows? } (header names; with name_col, identity is keyed by name so people sharing a role get distinct colors; " +
+    "pov picks whose messages sit on the right — only meaningful with 3+ participants). " +
+    "Columns are auto-detected from common header names when omitted, but pass them explicitly for reliable rendering.",
+};
+
+export const chatExtension = {
+  id: "chat",
+  viewers: [chatViewer],
+};

@@ -370,6 +370,9 @@ export const graphViewer: ViewerPlugin = {
     return null;
   },
   component: GraphViewer,
+  modelHint:
+    "pass any .md path with viewer:'graph' to show the whole wikilinked notes network; " +
+    "computed graphs go to *.graph.json (networkx: json.dump(nx.node_link_data(G), open('x.graph.json','w'))) and open here automatically.",
 };
 
 export const graphExtension = {

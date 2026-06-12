@@ -1,6 +1,6 @@
 // The single hardened renderer for model-authored HTML. Anything that
-// displays untrusted markup (the html viewer, the show_html chat card)
-// must go through here — one implementation to audit.
+// displays untrusted markup (the html viewer) must go through here — one
+// implementation to audit.
 
 import { useMemo } from "react";
 
@@ -17,7 +17,7 @@ export function safeJson(value: unknown): string {
 // The standard report template applied to HTML *fragments*: consistent
 // typography, styled tables, and a small set of layout classes so every
 // artifact looks like it belongs to the app. Documented for the model in
-// the show_html tool description — keep the two in sync.
+// the html viewer's modelHint (src/extensions/html) — keep the two in sync.
 const TEMPLATE_CSS = `
   :root {
     --fg: #1a1a1a; --bg: #ffffff; --muted: #6b7280; --border: #e5e7eb;
@@ -110,5 +110,12 @@ export function SandboxedHtml({
 }
 
 export function renderSandboxedHtml(html: string, opts?: SandboxOptions) {
-  return <SandboxedHtml html={html} title={opts?.title} height={opts?.height} />;
+  return (
+    <SandboxedHtml
+      html={html}
+      title={opts?.title}
+      height={opts?.height}
+      data={opts?.data}
+    />
+  );
 }

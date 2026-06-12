@@ -45,6 +45,22 @@ export type ViewerPlugin = {
    */
   match: (file: FileMeta) => number | null;
   component: ComponentType<ViewerProps>;
+  /**
+   * Model-facing usage note, assembled into the `open_in_panel` tool
+   * description: when to pick this viewer and what `options` it accepts.
+   * Omit when automatic selection by file type is all the model needs.
+   */
+  modelHint?: string;
+  /**
+   * Small content echo returned to the model when it opens a file with this
+   * viewer (e.g. CSV header + first rows). The user sees the full file in
+   * the panel; this is context, not presentation. Throwing means no sample.
+   */
+  sample?: (
+    path: string,
+    host: ExtensionHost,
+    options?: Record<string, unknown>,
+  ) => unknown;
 };
 
 export type WorkspaceExtension = {
@@ -56,6 +72,8 @@ export type SandboxOptions = {
   title?: string;
   /** CSS height; defaults to 100%. */
   height?: string | number;
+  /** Workspace file contents exposed to the page as `window.data[path]`. */
+  data?: Record<string, string>;
 };
 
 /** The only API surface extensions get. */

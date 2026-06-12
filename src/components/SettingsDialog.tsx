@@ -124,7 +124,6 @@ export function SettingsDialog({ open, onClose }: Props) {
                 config.providers.map((p) => (
                   <div key={p.id} className="flex items-center gap-2">
                     <span className="font-medium text-foreground">{p.name}</span>
-                    <span>({p.api})</span>
                     <span>
                       {p.models.length > 0
                         ? `${p.models.length} model${p.models.length === 1 ? "" : "s"}`
@@ -185,8 +184,8 @@ export function SettingsDialog({ open, onClose }: Props) {
               ))}
             </select>
             <span className="text-xs text-muted-foreground">
-              Anthropic-protocol providers only. Each thread has its own toggle in the composer
-              that overrides this default.
+              Sent as an extended-thinking budget; models that manage their own reasoning ignore
+              it. Each thread has its own toggle in the composer that overrides this default.
             </span>
           </Field>
 

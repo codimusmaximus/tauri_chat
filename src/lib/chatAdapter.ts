@@ -106,7 +106,7 @@ type ToolDef = {
   input_schema: Record<string, unknown>;
 };
 
-function toolsForAnthropic(
+function toToolDefs(
   tools: Record<string, Tool<any, any>> | undefined,
 ): ToolDef[] | undefined {
   if (!tools) return undefined;
@@ -398,7 +398,7 @@ const baseAdapter: ChatModelAdapter = {
     const model = getThreadModel(getCurrentProjectModel() ?? settings.model);
 
     const conversation = toRustMessages(messages);
-    const tools = toolsForAnthropic(context.tools);
+    const tools = toToolDefs(context.tools);
 
     const userSystem =
       settings.systemPrompt.trim() ||

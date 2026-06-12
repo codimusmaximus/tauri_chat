@@ -62,7 +62,6 @@ export type ConfigModel = { id: string; name: string };
 export type ProviderInfo = {
   id: string;
   name: string;
-  api: "openai" | "anthropic";
   hasKey: boolean;
   models: ConfigModel[];
 };

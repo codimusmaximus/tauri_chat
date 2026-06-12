@@ -13,8 +13,9 @@ const KEY_TOOL_DISPLAY = "tool_display";
 export type ToolDisplay = "expanded" | "collapsed";
 
 // Extended-thinking budget options. `null` disables thinking entirely.
-// Only applies to providers speaking the Anthropic protocol; OpenAI-style
-// endpoints (LiteLLM chat completions) manage reasoning themselves.
+// Sent as a `thinking` budget on the chat-completions request (LiteLLM
+// forwards it to models that support it); reasoning models that manage
+// their own budget ignore it.
 export const THINKING_BUDGETS = [
   { value: null, label: "Off" },
   { value: 4000, label: "4k tokens" },

@@ -1,10 +1,7 @@
-//! OpenAI chat-completions protocol (LiteLLM, vLLM, OpenAI, …).
-//!
-//! Translates between the app's Anthropic-shaped message blocks (the
-//! frontend round-trips `ContentBlock`s verbatim) and the OpenAI wire
-//! format, and parses the chat-completions SSE stream into the same
-//! `StreamEvent`s the Anthropic path emits — so the frontend doesn't care
-//! which protocol a provider speaks.
+//! THE wire protocol: OpenAI chat completions (LiteLLM, vLLM, OpenAI, and
+//! Anthropic's OpenAI-compat endpoint). Translates the app's internal
+//! `ContentBlock`s to the OpenAI request format and parses the SSE stream
+//! into `StreamEvent`s. Providers differ only by base URL and API key.
 
 use std::collections::HashMap;
 
@@ -292,6 +289,7 @@ pub async fn run_stream(
     system: Option<String>,
     messages: Vec<ChatMessage>,
     tools: Option<Vec<ToolDef>>,
+    thinking_budget: Option<u32>,
     on_event: &Channel<StreamEvent>,
     cancel: &Notify,
 ) -> Result<(), ChatError> {
@@ -302,6 +300,14 @@ pub async fn run_stream(
     });
     if let Some(tools) = tools.filter(|t| !t.is_empty()) {
         req["tools"] = Value::Array(build_tools(&tools));
+    }
+    // Anthropic-style extended-thinking budget. LiteLLM passes `thinking`
+    // through to models that support it; reasoning models that manage their
+    // own budget (DeepSeek etc.) emit `reasoning_content` regardless. Only
+    // added when the user enabled thinking, so plain OpenAI endpoints never
+    // see an unknown parameter by default.
+    if let Some(budget) = thinking_budget.filter(|b| *b > 0) {
+        req["thinking"] = json!({ "type": "enabled", "budget_tokens": budget });
     }
 
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));

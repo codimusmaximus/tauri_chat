@@ -1,6 +1,6 @@
 # AI Playground — Architecture
 
-Tauri desktop app for chatting with Claude, with persisted threads, text/code file attachments, and a Pyodide-backed `run_python` tool that the model can call to analyse uploaded data and produce matplotlib plots.
+Tauri desktop app for chatting with LLMs (any OpenAI-compatible endpoint; providers configured in `ai-playground.json`), with persisted threads, text/code file attachments, and a Pyodide-backed `run_python` tool that the model can call to analyse uploaded data and produce matplotlib plots.
 
 > The workspace panel (phase 1) and the Project model (project = chats + shared folder) are implemented — see [WORKSPACE_PANEL.md](WORKSPACE_PANEL.md) for the design (viewers, dual user/LLM display control, extension architecture, projects) and [WORKSPACE_PANEL_TESTS.md](WORKSPACE_PANEL_TESTS.md) for acceptance scenarios. Note: this doc's diagrams predate the panel; the workspace is now project-scoped, not thread-scoped.
 
@@ -9,7 +9,7 @@ Tauri desktop app for chatting with Claude, with persisted threads, text/code fi
 - **Frontend** — React 19 + Vite 7 + Tailwind 4 + assistant-ui (`@assistant-ui/react` 0.14, scaffolded via `npx assistant-ui init` / `add thread thread-list`)
 - **Tool sandbox** — Pyodide 0.29.4 (CDN-loaded WASM, numpy/pandas/matplotlib)
 - **Storage** — `tauri-plugin-store` (settings + threads as JSON in app data dir)
-- **Backend** — Tauri 2 / Rust; the `chat_stream` command POSTs to Anthropic's Messages API and forwards SSE events to the webview through a typed Tauri `Channel<StreamEvent>`
+- **Backend** — Tauri 2 / Rust; the `chat_stream` command POSTs to the configured provider's OpenAI-compatible `/chat/completions` endpoint (one wire protocol for all providers — LiteLLM, vLLM, OpenAI, Anthropic's compat layer) and forwards SSE events to the webview through a typed Tauri `Channel<StreamEvent>`
 
 ## Layer responsibilities
 
@@ -19,7 +19,7 @@ Tauri desktop app for chatting with Claude, with persisted threads, text/code fi
 | `useRemoteThreadListRuntime` | Per-thread isolation, sidebar; delegates to an inner `useLocalRuntime`. Loads/saves threads + messages via `RemoteThreadListAdapter` (see `useTauriThreadListAdapter`). |
 | `useLocalRuntime({ maxSteps: 20 })` | Owns the current thread's message repository. Iterates the adapter generator, updates the assistant message, persists via the `history` adapter when status transitions to complete/incomplete. **Does NOT auto-execute tools.** |
 | `tauriChatAdapter` | Drives the agent loop: stream one turn, execute tools via `context.tools[name].execute`, append assistant+tool_result blocks, repeat until model returns text only. |
-| `chat_stream` (Rust) | One HTTPS POST per turn (`reqwest` + `rustls`), parses Anthropic SSE, emits typed events back over a Tauri `Channel`. Stateless across turns. |
+| `chat_stream` (Rust) | One HTTPS POST per turn (`reqwest` + `rustls`), parses the chat-completions SSE stream (openai.rs), emits typed events back over a Tauri `Channel`. Stateless across turns. |
 | `RunPythonTool` / `RunPythonToolUI` | Registers a frontend tool + its card UI with the runtime model context. `execute` lazy-loads Pyodide and runs the IPython-style template. |
 | `TextFileAttachmentAdapter` | Accepts text/code files, inlines content as a text part wrapped in `<attachment name="…">…</attachment>`. |
 
@@ -44,7 +44,7 @@ flowchart LR
     CMD[chat_stream command<br/>reqwest + SSE parser]
   end
 
-  ANTHRO[Anthropic API<br/>/v1/messages stream]
+  ANTHRO[LLM endpoint<br/>/chat/completions OpenAI-compatible]
 
   UI --> ART
   ART --> RTLR
@@ -75,7 +75,7 @@ sequenceDiagram
   participant R as LocalRuntime
   participant A as tauriChatAdapter
   participant Cmd as Rust chat_stream
-  participant Api as Anthropic
+  participant Api as LLM endpoint
   participant Py as RunPython.execute
 
   U->>T: send "plot sin(x)"
@@ -85,7 +85,7 @@ sequenceDiagram
   rect rgb(238, 245, 255)
     note over A: TURN 0
     A->>Cmd: invoke chat_stream(messages, tools)
-    Cmd->>Api: POST /v1/messages (stream:true, tools:[run_python])
+    Cmd->>Api: POST /chat/completions (stream:true, tools:[run_python])
     Api-->>Cmd: SSE content_block_delta(text_delta)
     Cmd-->>A: TextDelta
     A-->>R: yield {content:[text]}
@@ -168,7 +168,7 @@ flowchart TD
 
 ## Wire format — Rust ↔ JS Channel events
 
-The Tauri `Channel<StreamEvent>` carries one variant per Anthropic SSE event of interest. Serde renames with `tag = "kind"`, `rename_all = "camelCase"`, **`rename_all_fields = "camelCase"`** (the third is required — without it variant fields stay snake_case and the JS side reads `undefined`, which was the bug behind the empty-`args` tool loop).
+The Tauri `Channel<StreamEvent>` carries one variant per chat-completions SSE event of interest (openai.rs parses the provider stream into these). Serde renames with `tag = "kind"`, `rename_all = "camelCase"`, **`rename_all_fields = "camelCase"`** (the third is required — without it variant fields stay snake_case and the JS side reads `undefined`, which was the bug behind the empty-`args` tool loop).
 
 ```ts
 type StreamEvent =
@@ -176,11 +176,12 @@ type StreamEvent =
   | { kind: "toolUseStart"; id: string; name: string }
   | { kind: "toolUseInputDelta"; id: string; partialJson: string }
   | { kind: "toolUseStop"; id: string }
+  | { kind: "thinkingStart" | "thinkingDelta" | "thinkingStop"; index: number; text?: string }
   | { kind: "done"; stopReason?: string }
   | { kind: "error"; message: string };
 ```
 
-Anthropic content blocks both directions:
+Content blocks both directions (the app's internal format, Anthropic-shaped; openai.rs converts to the wire format):
 
 ```ts
 type ContentBlock =

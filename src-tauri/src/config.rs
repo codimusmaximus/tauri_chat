@@ -16,7 +16,6 @@
 //!   "provider": {
 //!     "litellm": {
 //!       "name": "LiteLLM",
-//!       "api": "openai",
 //!       "options": {
 //!         "baseURL": "https://llm-hub.example/v1",
 //!         "apiKey": "{env:LITELLM_API_KEY}"
@@ -30,9 +29,10 @@
 //! ```
 //!
 //! `{env:VAR}` in option strings is replaced with the environment variable's
-//! value (empty if unset). `api` selects the wire protocol: `"openai"`
-//! (chat completions — LiteLLM, vLLM, OpenAI) or `"anthropic"` (messages).
-//! An empty `models` map means "ask the endpoint via GET /models".
+//! value (empty if unset). Every provider speaks the OpenAI chat-completions
+//! protocol (LiteLLM, vLLM, OpenAI, and Anthropic's OpenAI-compat endpoint) —
+//! providers differ only by `baseURL`/`apiKey`. An empty `models` map means
+//! "ask the endpoint via GET /models".
 //!
 //! When no config file exists, a provider is synthesized from
 //! `LITELLM_API_BASE` / `LITELLM_API_KEY` (and `ANTHROPIC_API_KEY`), so the
@@ -41,15 +41,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum ApiKind {
-    #[default]
-    Openai,
-    Anthropic,
-}
+use serde::Deserialize;
 
 #[derive(Debug, Deserialize, Default, Clone)]
 pub struct AppConfig {
@@ -71,8 +63,6 @@ pub struct ProviderConfig {
     /// Display name; falls back to the provider key.
     #[serde(default)]
     pub name: Option<String>,
-    #[serde(default)]
-    pub api: ApiKind,
     #[serde(default)]
     pub options: ProviderOptions,
     /// Model id → display info. Empty = list models from the endpoint.
@@ -111,7 +101,7 @@ impl ProviderConfig {
     }
 
     /// Base URL with `{env:VAR}` resolved and no trailing slash; falls back
-    /// to the protocol's public endpoint.
+    /// to OpenAI's public endpoint.
     pub fn base_url(&self) -> String {
         let configured = self
             .options
@@ -123,10 +113,7 @@ impl ProviderConfig {
         if !configured.is_empty() {
             return configured.to_string();
         }
-        match self.api {
-            ApiKind::Openai => "https://api.openai.com/v1".to_string(),
-            ApiKind::Anthropic => "https://api.anthropic.com/v1".to_string(),
-        }
+        "https://api.openai.com/v1".to_string()
     }
 }
 
@@ -226,7 +213,6 @@ fn env_fallback() -> AppConfig {
             "litellm".to_string(),
             ProviderConfig {
                 name: Some("LiteLLM".to_string()),
-                api: ApiKind::Openai,
                 options: ProviderOptions {
                     base_url: Some(base),
                     api_key: get("LITELLM_API_KEY"),
@@ -255,9 +241,9 @@ fn env_fallback() -> AppConfig {
             "anthropic".to_string(),
             ProviderConfig {
                 name: Some("Anthropic".to_string()),
-                api: ApiKind::Anthropic,
                 options: ProviderOptions {
-                    base_url: None,
+                    // Anthropic's OpenAI-compat layer (chat completions).
+                    base_url: Some("https://api.anthropic.com/v1".to_string()),
                     api_key: Some(key),
                 },
                 models,
@@ -333,7 +319,7 @@ mod tests {
             },
             "anthropic": {
                 "api": "anthropic",
-                "options": { "apiKey": "sk-ant" },
+                "options": { "baseURL": "https://api.anthropic.com/v1", "apiKey": "sk-ant" },
                 "models": { "claude-sonnet-4-6": {} }
             }
         }
@@ -344,19 +330,18 @@ mod tests {
         let cfg = parse(SAMPLE);
         assert_eq!(cfg.model.as_deref(), Some("litellm/gpt-4o"));
         let lite = &cfg.provider["litellm"];
-        assert_eq!(lite.api, ApiKind::Openai);
         assert_eq!(lite.base_url(), "https://hub.example/v1");
         assert_eq!(lite.api_key(), "sk-x");
         assert_eq!(lite.models["gpt-4o"].name.as_deref(), Some("GPT-4o"));
+        // The legacy "api" field in SAMPLE is tolerated (ignored): older
+        // config files keep parsing after the protocol switch was removed.
         let anth = &cfg.provider["anthropic"];
-        assert_eq!(anth.api, ApiKind::Anthropic);
         assert_eq!(anth.base_url(), "https://api.anthropic.com/v1");
     }
 
     #[test]
-    fn api_defaults_to_openai() {
+    fn base_url_defaults_to_openai_endpoint() {
         let cfg = parse(r#"{"provider":{"p":{}}}"#);
-        assert_eq!(cfg.provider["p"].api, ApiKind::Openai);
         assert_eq!(cfg.provider["p"].base_url(), "https://api.openai.com/v1");
     }
 

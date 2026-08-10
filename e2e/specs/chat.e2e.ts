@@ -1,7 +1,7 @@
 import { expect } from "@wdio/globals";
 import { $ } from "@wdio/globals";
 
-describe("ai-playground real chat (kripos medium)", () => {
+describe("ai-playground real chat (configured medium model)", () => {
   it("sends a message and receives an LLM reply", async () => {
     const newThread = await $("button.aui-thread-list-new");
     await newThread.waitForExist({ timeout: 15000 });

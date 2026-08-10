@@ -80,8 +80,8 @@ A minimal example:
 
 ```json
 {
-  "model": "litellm/default-model",
-  "small_model": "litellm/gemma-4-e4b-it",
+  "model": "litellm/<default-model>",
+  "small_model": "litellm/<small-model>",
   "provider": {
     "litellm": {
       "name": "LiteLLM",

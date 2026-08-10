@@ -190,6 +190,21 @@ pub struct ProviderInfo {
 
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
+pub struct LimitsInfo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_turns: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_max_turns: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_turn_timeout_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_concurrency: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_max_items: Option<u32>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct ConfigInfo {
     /// Path of the loaded ai-playground.json, or null when running off env defaults.
     pub path: Option<String>,
@@ -197,6 +212,16 @@ pub struct ConfigInfo {
     /// Cheap model for auxiliary calls (tool-call summaries); optional.
     pub small_model: Option<String>,
     pub providers: Vec<ProviderInfo>,
+    /// Agent-loop limit overrides; absent fields = frontend defaults.
+    pub limits: LimitsInfo,
+    /// Extended-thinking budget presets; null = frontend defaults.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_budgets: Option<Vec<u32>>,
+    /// UI label overrides (snake_case keys: welcome_title, …).
+    pub labels: std::collections::BTreeMap<String, String>,
+    /// System-prompt fragment overrides from `prompts/<name>.md` next to the
+    /// config file (snake_case keys; see config::PROMPT_NAMES).
+    pub prompts: std::collections::BTreeMap<String, String>,
 }
 
 /// Sanitized view of the config (no credentials) for pickers and Settings.
@@ -221,11 +246,22 @@ pub fn get_config() -> Result<ConfigInfo, ChatError> {
                 .collect(),
         })
         .collect();
+    let limits = &loaded.config.limits;
     Ok(ConfigInfo {
+        prompts: config::prompt_overrides(loaded.path.as_deref()),
         path: loaded.path.map(|p| p.display().to_string()),
         default_model: loaded.config.model.clone(),
         small_model: loaded.config.small_model.clone(),
         providers,
+        limits: LimitsInfo {
+            max_turns: limits.max_turns,
+            agent_max_turns: limits.agent_max_turns,
+            agent_turn_timeout_ms: limits.agent_turn_timeout_ms,
+            agent_concurrency: limits.agent_concurrency,
+            agent_max_items: limits.agent_max_items,
+        },
+        thinking_budgets: loaded.config.thinking_budgets.clone(),
+        labels: loaded.config.labels.clone(),
     })
 }
 

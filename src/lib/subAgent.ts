@@ -8,6 +8,8 @@ import { invoke, Channel } from "@tauri-apps/api/core";
 
 import { runPython } from "./pyodide";
 import * as ws from "./workspace";
+import { getConfig } from "./models";
+import { resolvePrompt } from "./prompts";
 
 // --- Wire shapes (mirror chatAdapter's Rust bridge) -------------------------
 
@@ -265,14 +267,6 @@ async function streamTurn(
 
 // --- The loop ------------------------------------------------------------------
 
-const BASE_CONTRACT =
-  "You are a focused sub-agent executing one task inside a data workspace. " +
-  "Work autonomously — never ask questions; make reasonable assumptions. " +
-  "Use the tools to read inputs and compute. Large outputs go to workspace files " +
-  "(write_file / append_file / run_python), exactly where the task says. " +
-  "Your FINAL message is returned verbatim to the orchestrating agent: make it a " +
-  "concise result or completion summary (what was produced, where), not a narration.";
-
 export type SubAgentRun = {
   text: string;
   turns: number;
@@ -298,7 +292,8 @@ export async function runSubAgent(opts: {
   // turn left to use the results), so don't offer them — prompt + attachments
   // in, answer out. Much faster for describe/classify tasks.
   const oneShot = maxTurns === 1;
-  const system = opts.system ? `${opts.system}\n\n${BASE_CONTRACT}` : BASE_CONTRACT;
+  const contract = resolvePrompt("sub_agent_contract", await getConfig());
+  const system = opts.system ? `${opts.system}\n\n${contract}` : contract;
   const firstContent: Block[] = [{ type: "text", text: task }];
   for (const img of opts.images ?? []) {
     firstContent.push({

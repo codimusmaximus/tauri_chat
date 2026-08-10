@@ -56,6 +56,66 @@ pub struct AppConfig {
     pub small_model: Option<String>,
     #[serde(default)]
     pub provider: BTreeMap<String, ProviderConfig>,
+    /// Agent-loop limits. Every field optional; the frontend owns the
+    /// defaults, so an absent field means "built-in default".
+    #[serde(default)]
+    pub limits: LimitsConfig,
+    /// Extended-thinking budget presets offered in the UI (token counts).
+    #[serde(default, alias = "thinkingBudgets")]
+    pub thinking_budgets: Option<Vec<u32>>,
+    /// UI label overrides: welcome_title, welcome_subtitle,
+    /// composer_placeholder. Unknown keys pass through to the frontend.
+    #[serde(default)]
+    pub labels: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Deserialize, Default, Clone)]
+pub struct LimitsConfig {
+    /// Main chat agent loop turns (default 20).
+    #[serde(default, alias = "maxTurns")]
+    pub max_turns: Option<u32>,
+    /// Sub-agent loop turns (default 12).
+    #[serde(default, alias = "agentMaxTurns")]
+    pub agent_max_turns: Option<u32>,
+    /// Per-turn timeout for sub-agent streams in ms (default 180000).
+    #[serde(default, alias = "agentTurnTimeoutMs")]
+    pub agent_turn_timeout_ms: Option<u64>,
+    /// Parallel sub-agent workers for batch items (default 3).
+    #[serde(default, alias = "agentConcurrency")]
+    pub agent_concurrency: Option<u32>,
+    /// Max items per batch run (default 200).
+    #[serde(default, alias = "agentMaxItems")]
+    pub agent_max_items: Option<u32>,
+}
+
+/// Prompt fragment names overridable via `prompts/<name>.md` next to the
+/// config file. Built-in defaults live in src/lib/prompts.ts.
+pub const PROMPT_NAMES: [&str; 4] = [
+    "workspace",
+    "python_namespace",
+    "figure_refs",
+    "sub_agent_contract",
+];
+
+/// Read prompt overrides from `<config dir>/prompts/<name>.md`. Missing or
+/// empty files mean "use the built-in default"; only present names are
+/// returned.
+pub fn prompt_overrides(config_path: Option<&std::path::Path>) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let Some(dir) = config_path.and_then(|p| p.parent()) else {
+        return out;
+    };
+    let prompts = dir.join("prompts");
+    for name in PROMPT_NAMES {
+        let p = prompts.join(format!("{name}.md"));
+        if let Ok(s) = std::fs::read_to_string(&p) {
+            let s = s.trim();
+            if !s.is_empty() {
+                out.insert(name.to_string(), s.to_string());
+            }
+        }
+    }
+    out
 }
 
 #[derive(Debug, Deserialize, Default, Clone)]
@@ -254,6 +314,7 @@ fn env_fallback() -> AppConfig {
         model: get("AI_PLAYGROUND_MODEL"),
         small_model: get("AI_PLAYGROUND_SMALL_MODEL"),
         provider,
+        ..Default::default()
     }
 }
 

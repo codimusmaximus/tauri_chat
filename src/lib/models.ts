@@ -66,12 +66,28 @@ export type ProviderInfo = {
   models: ConfigModel[];
 };
 
+export type LimitsInfo = {
+  maxTurns?: number;
+  agentMaxTurns?: number;
+  agentTurnTimeoutMs?: number;
+  agentConcurrency?: number;
+  agentMaxItems?: number;
+};
+
 export type ConfigInfo = {
   path: string | null;
   defaultModel: string | null;
   /** Cheap model for auxiliary calls (tool-call summaries); null when unset. */
   smallModel: string | null;
   providers: ProviderInfo[];
+  /** Agent-loop limit overrides; missing fields = built-in defaults. */
+  limits: LimitsInfo;
+  /** Extended-thinking budget presets; undefined = built-in defaults. */
+  thinkingBudgets?: number[];
+  /** UI label overrides (snake_case keys: welcome_title, …). */
+  labels: Record<string, string>;
+  /** System-prompt fragment overrides from prompts/<name>.md. */
+  prompts: Record<string, string>;
 };
 
 let configPromise: Promise<ConfigInfo> | null = null;

@@ -30,3 +30,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
 futures-util = "0.3"
 thiserror = "2"
 dotenvy = "0.15"
+
+# Embedded WebDriver for e2e testing (WebdriverIO @wdio/tauri-service). Dev-only:
+# exposes an automation HTTP server, so it must never ship in release builds.
+[target.'cfg(debug_assertions)'.dependencies]
+tauri-plugin-wdio-webdriver = "1"

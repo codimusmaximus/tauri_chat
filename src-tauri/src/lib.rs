@@ -9,7 +9,7 @@ pub fn run() {
     // ai-playground.json, and the env-fallback provider when no config file exists.
     let _ = dotenvy::dotenv();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -20,7 +20,17 @@ pub fn run() {
             chat::chat_cancel,
             chat::get_config,
             chat::list_provider_models
-        ])
+        ]);
+
+    // Embedded WebDriver for e2e testing (@wdio/tauri-service). Debug builds
+    // only — it serves an automation HTTP server so it must never ship in
+    // release. It starts the server only when a port is configured
+    // (TAURI_WEBDRIVER_PORT / embedded provider), so normal `tauri dev` runs
+    // are unaffected.
+    #[cfg(debug_assertions)]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+
+    builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
